@@ -1,0 +1,1009 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>百人一首 対戦</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #f2ebdb;
+  --surface: #fffaf0;
+  --ink: #2b2420;
+  --muted: #776b5e;
+  --line: #ddd0b8;
+  --accent: #b23a2e;
+  --accent-ink: #ffffff;
+  --you: #2c4a7a;
+  --card: #fbf6e6;
+  --card-edge: #3f6c48;
+  --card-ink: #1d1a16;
+  --good: #2f6b3d;
+  --bad: #b23a2e;
+  --shadow: 0 1px 2px rgba(60, 40, 20, .18), 0 3px 8px rgba(60, 40, 20, .10);
+  --serif: "Noto Serif JP", "Yu Mincho", "YuMincho", "Hiragino Mincho ProN", serif;
+  --sans: "Hiragino Sans", "Yu Gothic UI", "Yu Gothic", "Meiryo", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1b1916; --surface: #26231f; --ink: #ece4d6; --muted: #a89d8d; --line: #3b362f;
+    --accent: #e06a5c; --accent-ink: #1b1916; --you: #8fb0e8; --card: #eee5cd; --card-edge: #3f6c48;
+    --good: #7cc48c; --bad: #ef7f72; --shadow: 0 1px 2px rgba(0,0,0,.5), 0 3px 8px rgba(0,0,0,.35);
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #1b1916; --surface: #26231f; --ink: #ece4d6; --muted: #a89d8d; --line: #3b362f;
+  --accent: #e06a5c; --accent-ink: #1b1916; --you: #8fb0e8; --card: #eee5cd; --card-edge: #3f6c48;
+  --good: #7cc48c; --bad: #ef7f72; --shadow: 0 1px 2px rgba(0,0,0,.5), 0 3px 8px rgba(0,0,0,.35);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--sans);
+  font-size: 16px; line-height: 1.6; min-height: 100vh; min-height: 100dvh;
+  -webkit-tap-highlight-color: transparent;
+}
+[hidden] { display: none !important; }
+button { font: inherit; color: inherit; }
+.btn {
+  appearance: none; border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+  padding: .6em 1.1em; border-radius: 10px; cursor: pointer; font-weight: 600;
+  touch-action: manipulation; min-height: 44px;
+}
+.btn:hover { border-color: var(--muted); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.primary:hover { filter: brightness(1.05); }
+.btn.small { min-height: 36px; padding: .35em .8em; font-size: .9rem; }
+.btn:focus-visible, .card:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid var(--you); outline-offset: 2px; }
+
+/* ---------- 開始画面・結果画面 ---------- */
+.page { max-width: 640px; margin: 0 auto; padding: 24px 16px 40px; }
+.hero { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+.seal {
+  flex: none; width: 52px; height: 52px; border-radius: 8px; background: var(--accent); color: var(--accent-ink);
+  display: grid; place-items: center; font-family: var(--serif); font-weight: 700; font-size: 28px;
+}
+.hero h1 { margin: 0; font-family: var(--serif); font-size: 1.7rem; letter-spacing: .08em; }
+.hero p { margin: 0; color: var(--muted); font-size: .92rem; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px 16px; margin-bottom: 14px; }
+.panel h2 { margin: 0 0 10px; font-size: 1rem; font-family: var(--serif); }
+.howto { margin: 0; padding-left: 1.2em; color: var(--ink); font-size: .93rem; }
+.howto li + li { margin-top: 2px; }
+.field-row { display: grid; grid-template-columns: 8.5em 1fr; gap: 8px 12px; align-items: center; padding: 8px 0; border-top: 1px dashed var(--line); }
+.field-row:first-of-type { border-top: 0; }
+.field-row > .lbl { font-weight: 600; font-size: .95rem; }
+.seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.seg label { position: relative; }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg span {
+  display: inline-block; padding: .38em .85em; border: 1px solid var(--line); border-radius: 999px;
+  cursor: pointer; font-size: .92rem; background: var(--bg); user-select: none;
+}
+.seg input:checked + span { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.seg input:focus-visible + span { outline: 3px solid var(--you); outline-offset: 2px; }
+select, input[type="number"] {
+  font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
+  border-radius: 8px; padding: .4em .6em; min-height: 40px;
+}
+input[type="number"] { width: 5em; }
+.custom { display: flex; align-items: center; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.check input { width: 20px; height: 20px; accent-color: var(--accent); }
+.hint { color: var(--muted); font-size: .85rem; margin: 6px 0 0; }
+.sub { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.sublbl { font-size: .85rem; color: var(--muted); min-width: 3em; }
+#voiceSel { max-width: 100%; min-width: 0; flex: 1 1 180px; }
+.actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+.actions .btn.primary { flex: 1 1 200px; font-size: 1.1rem; }
+@media (max-width: 480px) { .field-row { grid-template-columns: 1fr; gap: 6px; } }
+
+/* ---------- 対戦画面 ---------- */
+#game { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; padding: 8px 12px 10px; max-width: 1200px; margin: 0 auto; }
+.scorebar { display: flex; align-items: center; gap: 8px; }
+.score { display: flex; align-items: baseline; gap: 6px; padding: 4px 10px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); }
+.score b { font-size: 1.35rem; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.score small { font-size: .78rem; color: var(--muted); }
+.score.you b { color: var(--you); }
+.score.cpu b { color: var(--accent); }
+.scorebar .mid { flex: 1; text-align: center; font-size: .82rem; color: var(--muted); line-height: 1.3; }
+.reader {
+  position: relative; margin: 8px 0; height: 172px; background: var(--surface); border: 1px solid var(--line);
+  border-radius: 14px; padding: 10px 14px; overflow: hidden;
+}
+.reader .label { font-size: .78rem; color: var(--muted); display: flex; justify-content: space-between; }
+.read-text {
+  font-family: var(--serif); font-weight: 700; font-size: clamp(1.25rem, 4.6vw, 2rem); letter-spacing: .06em;
+  line-height: 1.5; min-height: 3em; margin-top: 4px; word-break: break-all;
+}
+.read-text.prelude { color: var(--muted); font-size: clamp(1rem, 3.6vw, 1.3rem); font-weight: 500; }
+.read-text .cursor { display: inline-block; width: .5em; border-bottom: 2px solid var(--accent); animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.status { font-size: .95rem; font-weight: 600; min-height: 1.6em; }
+.status.bad { color: var(--bad); }
+.status.good { color: var(--good); }
+.answer { display: flex; flex-direction: column; height: 100%; }
+.ans-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: .85rem; color: var(--muted); }
+.badge { font-size: .78rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; color: #fff; background: var(--muted); }
+.badge.you { background: var(--you); color: var(--surface); }
+.badge.cpu { background: var(--accent); color: var(--accent-ink); }
+.ans-poem { font-family: var(--serif); margin: 4px 0 0; line-height: 1.55; }
+.ans-poem .kami { display: block; font-size: clamp(.95rem, 3.4vw, 1.2rem); }
+.ans-poem .shimo { display: block; font-size: clamp(1.05rem, 3.8vw, 1.35rem); font-weight: 700; padding-left: 1.5em; }
+.ans-row { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ans-row .check { font-size: .85rem; }
+.countbar { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: transparent; }
+.countbar i { display: block; height: 100%; width: 0; background: var(--accent); }
+
+.field-wrap { flex: 1; min-width: 0; width: 100%; display: flex; justify-content: center; align-items: flex-start; }
+.field { display: grid; gap: var(--gap, 8px); justify-content: center; --cw: 72px; }
+.card {
+  appearance: none; width: var(--cw); height: calc(var(--cw) * 1.404); padding: calc(var(--cw) * .07);
+  background: var(--card); color: var(--card-ink); border: calc(var(--cw) * .045) solid var(--card-edge);
+  border-radius: calc(var(--cw) * .06); box-shadow: var(--shadow); cursor: pointer;
+  display: flex; align-items: center; justify-content: center; touch-action: manipulation; user-select: none;
+  transition: transform .12s ease, box-shadow .12s ease, opacity .35s ease;
+}
+.card:hover { transform: translateY(-2px); }
+.fuda {
+  writing-mode: vertical-rl; text-orientation: upright; font-family: var(--serif); font-weight: 700;
+  font-size: calc(var(--cw) * .18); line-height: 1.2; letter-spacing: .02em; pointer-events: none;
+}
+.fuda span { display: block; }
+.card.shake { animation: shake .4s; box-shadow: 0 0 0 3px var(--bad); }
+@keyframes shake { 20%, 60% { transform: translateX(-4px); } 40%, 80% { transform: translateX(4px); } }
+.card.taken-you { box-shadow: 0 0 0 4px var(--you); transform: scale(1.06); }
+.card.taken-cpu { box-shadow: 0 0 0 4px var(--accent); transform: scale(1.06); }
+.card.gone { visibility: hidden; opacity: 0; pointer-events: none; }
+.field.locked .card:not(.gone) { opacity: .75; }
+
+/* ---------- 一覧（結果・苦手） ---------- */
+.result-title { font-family: var(--serif); font-size: 2rem; margin: 6px 0 2px; letter-spacing: .1em; }
+.result-score { display: flex; gap: 10px; flex-wrap: wrap; margin: 10px 0; }
+.result-score .score b { font-size: 1.8rem; }
+.poem-list { list-style: none; margin: 0; padding: 0; }
+.poem-item { display: grid; grid-template-columns: 2.4em 1fr auto; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px dashed var(--line); }
+.poem-item:first-child { border-top: 0; }
+.pi-no { font-variant-numeric: tabular-nums; color: var(--muted); font-weight: 700; text-align: right; }
+.pi-body { font-family: var(--serif); line-height: 1.5; min-width: 0; }
+.pi-kami { font-size: .92rem; }
+.pi-shimo { font-weight: 700; padding-left: 1em; }
+.pi-meta { font-family: var(--sans); color: var(--muted); font-size: .8rem; }
+.pi-meta .tag { display: inline-block; margin-right: 6px; }
+.mini { --cw: 46px; pointer-events: none; box-shadow: none; }
+.empty { color: var(--muted); text-align: center; padding: 18px 0; }
+</style>
+</head>
+<body>
+
+<!-- ===== 開始画面 ===== -->
+<main id="start" class="page">
+  <div class="hero">
+    <div class="seal" aria-hidden="true">百</div>
+    <div>
+      <h1>百人一首 対戦</h1>
+      <p>コンピューターと札を取り合いながら覚えよう</p>
+    </div>
+  </div>
+
+  <section class="panel">
+    <h2>遊び方</h2>
+    <ol class="howto">
+      <li>上の句が読み上げられます（文字でも表示）。</li>
+      <li>続く下の句が書かれた札を、コンピューターより先にタップ。</li>
+      <li>違う札を触ると「お手つき」。その歌ではもう取れません。</li>
+      <li>場の札がなくなった時、多く取った方の勝ちです。</li>
+    </ol>
+  </section>
+
+  <section class="panel" aria-label="対戦の設定">
+    <h2>設定</h2>
+    <div class="field-row">
+      <span class="lbl">コンピューターの強さ</span>
+      <div class="seg" id="levelSeg"></div>
+    </div>
+    <div class="field-row">
+      <label class="lbl" for="rangeSel">歌の範囲</label>
+      <div>
+        <select id="rangeSel"></select>
+        <div class="custom" id="customBox" hidden>
+          <input type="number" id="fromNo" min="1" max="100" aria-label="開始番号"> 番 〜
+          <input type="number" id="toNo" min="1" max="100" aria-label="終了番号"> 番
+        </div>
+      </div>
+    </div>
+    <div class="field-row">
+      <label class="lbl" for="countSel">場に並べる枚数</label>
+      <div>
+        <select id="countSel">
+          <option value="10">10枚</option>
+          <option value="20">20枚</option>
+          <option value="30">30枚</option>
+          <option value="50">50枚</option>
+          <option value="all">範囲の全部</option>
+        </select>
+      </div>
+    </div>
+    <div class="field-row">
+      <span class="lbl">空札（からふだ）</span>
+      <div>
+        <label class="check"><input type="checkbox" id="karaChk"> 場にない歌も混ぜて読む</label>
+        <p class="hint">場にない歌が読まれたら、どの札も触らないのが正解です。混ぜる数は場の枚数まで。</p>
+      </div>
+    </div>
+    <div class="field-row">
+      <span class="lbl">読み上げ</span>
+      <div>
+        <label class="check"><input type="checkbox" id="voiceChk"> 音声で読む</label>
+        <div class="sub"><span class="sublbl">読み方</span><div class="seg" id="styleSeg"></div></div>
+        <p class="hint" id="styleHint"></p>
+        <div class="sub"><span class="sublbl">速さ</span><div class="seg" id="speedSeg"></div></div>
+        <div class="sub"><label class="sublbl" for="voiceSel">声</label><select id="voiceSel"></select>
+          <button class="btn small" id="trialBtn" type="button">▶ 試しに聞く</button></div>
+        <p class="hint" id="voiceHint"></p>
+      </div>
+    </div>
+    <div class="field-row">
+      <span class="lbl">取った後</span>
+      <label class="check"><input type="checkbox" id="autoChkStart"> 自動で次の歌へ進む</label>
+    </div>
+    <p class="hint" id="summary"></p>
+  </section>
+
+  <div class="actions">
+    <button class="btn primary" id="startBtn">対戦をはじめる</button>
+    <button class="btn" id="weakBtn">苦手な歌を見る</button>
+  </div>
+</main>
+
+<!-- ===== 対戦画面 ===== -->
+<div id="game" hidden>
+  <div class="scorebar">
+    <div class="score you"><small>あなた</small><b id="scYou">0</b></div>
+    <div class="mid"><span id="scLeft">残り 0 枚</span><br><span id="scOte">お手つき 0</span></div>
+    <div class="score cpu"><small id="cpuName">CPU</small><b id="scCpu">0</b></div>
+    <button class="btn small" id="quitBtn" aria-label="対戦をやめる">やめる</button>
+  </div>
+
+  <section class="reader" aria-live="polite">
+    <div id="readView">
+      <div class="label"><span id="readLabel">上の句</span><span id="progress"></span></div>
+      <div class="read-text" id="readText"></div>
+      <div class="status" id="status"></div>
+    </div>
+    <div id="answerView" class="answer" hidden>
+      <div class="ans-head"><span class="badge" id="ansBadge"></span><span id="ansHead"></span></div>
+      <p class="ans-poem"><span class="kami" id="ansKami"></span><span class="shimo" id="ansShimo"></span></p>
+      <div class="ans-row">
+        <label class="check"><input type="checkbox" id="autoChk"> 自動で次へ</label>
+        <button class="btn primary small" id="nextBtn">次の歌へ ▶</button>
+      </div>
+    </div>
+    <div class="countbar"><i id="countFill"></i></div>
+  </section>
+
+  <div class="field-wrap"><div class="field" id="field" role="group" aria-label="場の札"></div></div>
+</div>
+
+<!-- ===== 結果画面 ===== -->
+<main id="result" class="page" hidden>
+  <div class="panel">
+    <div class="result-title" id="resTitle"></div>
+    <div class="result-score">
+      <div class="score you"><small>あなた</small><b id="resYou">0</b></div>
+      <div class="score cpu"><small>コンピューター</small><b id="resCpu">0</b></div>
+      <div class="score"><small>お手つき</small><b id="resOte">0</b></div>
+    </div>
+    <p class="hint" id="resNote"></p>
+  </div>
+  <section class="panel">
+    <h2>復習しよう（取られた歌・お手つきした歌）</h2>
+    <ul class="poem-list" id="resList"></ul>
+  </section>
+  <div class="actions">
+    <button class="btn primary" id="againBtn">もう一度</button>
+    <button class="btn" id="toStartBtn">設定に戻る</button>
+    <button class="btn" id="resWeakBtn">苦手な歌を見る</button>
+  </div>
+</main>
+
+<!-- ===== 苦手な歌 ===== -->
+<main id="weak" class="page" hidden>
+  <div class="hero">
+    <div class="seal" aria-hidden="true">苦</div>
+    <div>
+      <h1>苦手な歌</h1>
+      <p>コンピューターに取られた回数・お手つきの回数が多い順</p>
+    </div>
+  </div>
+  <section class="panel">
+    <ul class="poem-list" id="weakList"></ul>
+  </section>
+  <div class="actions">
+    <button class="btn primary" id="weakPlayBtn">苦手な歌だけで対戦</button>
+    <button class="btn" id="weakBackBtn">戻る</button>
+    <button class="btn" id="weakClearBtn">記録をすべて消す</button>
+  </div>
+</main>
+
+<script src="data.js?v=1"></script>
+<script>
+(function () {
+  'use strict';
+
+  var POEMS = window.HYAKUNIN || [];
+  var BY_NO = {};
+  POEMS.forEach(function (p) { BY_NO[p.no] = p; });
+  function $(s) { return document.querySelector(s); }
+
+  /* ---------- 保存（ブラウザ内） ---------- */
+  var store = {
+    get: function (k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+    set: function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 保存できない環境では記録しない */ } }
+  };
+  var SETTINGS_KEY = 'hyakunin.taisen.settings.v1';
+  var REC_KEY = 'hyakunin.records.v1';   // ②のアプリと共有する予定の記録
+  var DEFAULTS = { level: 'normal', range: 'all', from: 1, to: 100, count: '20', kara: false, voice: true, speed: 'normal', auto: true, readStyle: 'simple', voiceName: '' };
+  var settings = Object.assign({}, DEFAULTS, store.get(SETTINGS_KEY, {}));
+  var records = store.get(REC_KEY, {}) || {};
+  function saveSettings() { store.set(SETTINGS_KEY, settings); }
+  function addRecord(no, key) {
+    var r = records[no] || (records[no] = { you: 0, cpu: 0, ote: 0 });
+    r[key] = (r[key] || 0) + 1;
+    r.last = Date.now();
+    store.set(REC_KEY, records);
+  }
+  function weakScore(no) {
+    var r = records[no];
+    if (!r) return 0;
+    return (r.cpu || 0) + 2 * (r.ote || 0) - (r.you || 0);
+  }
+  function weakNos() {
+    return POEMS.filter(function (p) { return weakScore(p.no) > 0; })
+      .sort(function (a, b) { return weakScore(b.no) - weakScore(a.no) || a.no - b.no; })
+      .map(function (p) { return p.no; });
+  }
+
+  /* ---------- 定数 ---------- */
+  // know: 歌を覚えている確率 / min,max: 決まり字が読まれてから取るまで(ms) / umin,umax: 覚えていない歌で上の句が読み終わってから取るまで(ms)
+  var LEVELS = {
+    easy:   { label: 'やさしい', know: 0.5,  min: 1800, max: 3200, umin: 3000, umax: 6000 },
+    normal: { label: 'ふつう',   know: 0.75, min: 1000, max: 2000, umin: 2000, umax: 4000 },
+    hard:   { label: 'つよい',   know: 0.92, min: 500,  max: 1100, umin: 1200, umax: 2500 },
+    master: { label: '達人',     know: 1,    min: 250,  max: 600,  umin: 800,  umax: 1500 }
+  };
+  // ms/rate: シンプル読みの1文字の表示間隔と音声の速さ
+  // hMs/hRate: 本格読み用。録音の解析（1拍 約0.3秒、上の句 約5.6秒）に合わせて「ふつう」を決めた。
+  //   ※ Microsoft の声は速さ 0.5 未満にしても遅くならない（測定済み）
+  var SPEEDS = {
+    slow:   { label: 'ゆっくり', ms: 230, rate: 0.75, hMs: 340, hRate: 0.42 },
+    normal: { label: 'ふつう',   ms: 170, rate: 0.9,  hMs: 300, hRate: 0.5 },
+    fast:   { label: 'はやい',   ms: 120, rate: 1.15, hMs: 230, hRate: 0.65 }
+  };
+  var RANGES = [
+    ['all', '全100首'], ['1-20', '1〜20番'], ['21-40', '21〜40番'], ['41-60', '41〜60番'],
+    ['61-80', '61〜80番'], ['81-100', '81〜100番'], ['custom', '番号を指定'], ['weak', '苦手な歌だけ']
+  ];
+  // 表示順はこの並び。本格読みは調整中のため「開発中」として残す
+  var STYLES = {
+    simple:  { label: 'シンプル', hint: '上の句をそのまま読みます。テンポよく進みます。' },
+    honkaku: { label: '本格（開発中）', hint: '【開発中】競技かるた風に、序歌（じょか：試合の最初に読む歌）から始め、句の終わりをのばしてゆっくり読みます。次の歌の前に、前の歌の下の句をもう一度読みます。聞こえ方はまだ調整中です。' }
+  };
+  // 序歌（百人一首には含まれない歌。競技かるたで最初に読まれる）
+  var JOKA = { kami: '難波津に 咲くやこの花 冬ごもり', shimo: '今を春べと 咲くやこの花', kamiYomi: 'なにわずに さくやこのはな ふゆごもり', shimoYomi: 'いまおはるべと さくやこのはな' };
+  var COUNTDOWN_MS = 2500;
+
+  /* ---------- 小道具 ---------- */
+  function seq(a, b) { var r = []; for (var i = a; i <= b; i++) r.push(i); return r; }
+  function shuffle(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  function rand(a, b) { return a + Math.random() * (b - a); }
+  function strip(s) { return s.replace(/ /g, ''); }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  // 取り札の文字を3列に分ける（前の列から1文字ずつ多く）
+  function fudaColumns(s) {
+    var chars = Array.from(s), n = chars.length, base = Math.floor(n / 3), extra = n % 3, cols = [], i = 0;
+    for (var c = 0; c < 3; c++) { var len = base + (c < extra ? 1 : 0); cols.push(chars.slice(i, i + len).join('')); i += len; }
+    return cols;
+  }
+  function fudaHTML(no) {
+    return '<span class="fuda">' + fudaColumns(BY_NO[no].fuda).map(function (c) { return '<span>' + c + '</span>'; }).join('') + '</span>';
+  }
+
+  // 決まり字の長さ：まだ読まれていない歌の中で、上の句の先頭何文字で1首に決まるか
+  function kimariLen(no, pool) {
+    var y = strip(BY_NO[no].kamiYomi);
+    var others = pool.filter(function (n) { return n !== no; }).map(function (n) { return strip(BY_NO[n].kamiYomi); });
+    for (var L = 1; L <= y.length; L++) {
+      var pre = y.slice(0, L);
+      if (!others.some(function (o) { return o.indexOf(pre) === 0; })) return L;
+    }
+    return y.length;
+  }
+
+  function rangeNos() {
+    var r = settings.range;
+    if (r === 'all') return seq(1, 100);
+    if (r === 'weak') return weakNos();
+    if (r === 'custom') {
+      var a = Math.max(1, Math.min(100, parseInt(settings.from, 10) || 1));
+      var b = Math.max(1, Math.min(100, parseInt(settings.to, 10) || 100));
+      return a <= b ? seq(a, b) : seq(b, a);
+    }
+    var m = /^(\d+)-(\d+)$/.exec(r);
+    return m ? seq(+m[1], +m[2]) : seq(1, 100);
+  }
+  function fieldCount(total) {
+    return settings.count === 'all' ? total : Math.min(total, parseInt(settings.count, 10) || 20);
+  }
+
+  /* ---------- 音声合成 ---------- */
+  var canSpeak = 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
+  var jaVoice = null;
+  function jaVoices() { return canSpeak ? speechSynthesis.getVoices().filter(function (v) { return /^ja/i.test(v.lang); }) : []; }
+  function pickVoice() {
+    if (!canSpeak) return;
+    var vs = jaVoices();
+    jaVoice = vs.find(function (v) { return v.name === settings.voiceName; }) ||
+      vs.find(function (v) { return /Natural|Online/i.test(v.name); }) ||
+      vs.find(function (v) { return /Nanami|Kyoko|Google/i.test(v.name); }) || vs[0] || null;
+    renderVoiceOptions();
+    renderVoiceHint();
+  }
+  if (canSpeak) { pickVoice(); speechSynthesis.addEventListener && speechSynthesis.addEventListener('voiceschanged', pickVoice); }
+  function stopSpeech() { if (canSpeak) speechSynthesis.cancel(); }
+  function voiceOn() { return canSpeak && settings.voice; }
+  function isHonkaku() { return settings.readStyle === 'honkaku'; }
+
+  // 句の終わりの音をのばすため、最後の文字の母音を小さい字で重ねる（例: あきのたの → あきのたのぉ）
+  // ※ この環境の音声では「ー」「〜」を付けても伸びず、母音（大・小どちらも）を重ねると伸びることを確認済み。
+  //    大きい字だと音が区切れて聞こえやすいため、小さい字を使う。
+  var SMALL_VOWEL = { 'あ': 'ぁ', 'い': 'ぃ', 'う': 'ぅ', 'え': 'ぇ', 'お': 'ぉ' };
+  var VOWEL_ROWS = {
+    'あ': 'あかさたなはまやらわがざだばぱぁゃ', 'い': 'いきしちにひみりぎじぢびぴぃ', 'う': 'うくすつぬふむゆるぐずづぶぷぅゅっ',
+    'え': 'えけせてねへめれげぜでべぺぇ', 'お': 'おこそとのほもよろをごぞどぼぽぉょ'
+  };
+  function vowelOf(ch) { for (var v in VOWEL_ROWS) { if (VOWEL_ROWS[v].indexOf(ch) >= 0) return v; } return ch; }
+  // 読み(空白区切り)から音声用の文を作る。map[k] = 音声文のk文字目が、元の読みの何文字目にあたるか
+  // endN: 最後の句をのばす量（上の句・下の句の終わりの「余韻」）。途中の句は1つだけのばす
+  function buildUtter(yomi, stretch, endN) {
+    var kus = yomi.split(' '), text = '', map = [], idx = 0;
+    kus.forEach(function (ku, i) {
+      var chars = Array.from(ku);
+      chars.forEach(function (ch) { text += ch; map.push(idx++); });
+      if (stretch) {
+        var n = i === kus.length - 1 ? (endN || 2) : 1, v = vowelOf(chars[chars.length - 1]);
+        v = SMALL_VOWEL[v] || v;
+        for (var k = 0; k < n; k++) { text += v; map.push(idx - 1); }
+      }
+      if (i < kus.length - 1) { text += '、'; map.push(idx++); }
+    });
+    return { text: text, map: map };
+  }
+  // 余韻の長さ：上の句の終わりは2つ、下の句の終わりは3つ分のばす
+  var KAMI_END = 2, SHIMO_END = 3;
+  function utterText(yomi, endN) { return buildUtter(yomi, isHonkaku(), endN).text; }
+  // 本格読みの声の高さ（1が標準。下げると落ち着いた声になる）
+  var HONKAKU_PITCH = 0.9;
+
+  // 音声で読む。読み終わり（または応答がない場合は時間切れ）で完了する Promise を返す
+  function say(text, o) {
+    o = o || {};
+    return new Promise(function (resolve) {
+      if (!canSpeak || !(settings.voice || o.force)) { resolve(false); return; }
+      var u = new SpeechSynthesisUtterance(text), done = false, fb = null;
+      u.lang = 'ja-JP';
+      if (jaVoice) u.voice = jaVoice;
+      u.rate = isHonkaku() ? SPEEDS[settings.speed].hRate : SPEEDS[settings.speed].rate;
+      u.pitch = isHonkaku() ? HONKAKU_PITCH : 1;
+      function fin() { if (done) return; done = true; clearTimeout(fb); resolve(true); }
+      u.onstart = function () { if (o.onStart) o.onStart(); };
+      if (o.onBoundary) u.onboundary = function (e) { o.onBoundary(e.charIndex); };
+      u.onend = fin;
+      u.onerror = fin;
+      fb = setTimeout(fin, Array.from(text).length * 450 + 4000);
+      speechSynthesis.speak(u);
+    });
+  }
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  /* ---------- 画面切り替え ---------- */
+  var SCREENS = ['start', 'game', 'result', 'weak'];
+  function show(id) {
+    SCREENS.forEach(function (s) { document.getElementById(s).hidden = s !== id; });
+    window.scrollTo(0, 0);
+    if (id === 'game') layoutField();
+  }
+
+  /* ---------- 開始画面 ---------- */
+  function buildSeg(el, name, map, key) {
+    el.innerHTML = Object.keys(map).map(function (k) {
+      return '<label><input type="radio" name="' + name + '" value="' + k + '"' + (settings[key] === k ? ' checked' : '') + '><span>' + map[k].label + '</span></label>';
+    }).join('');
+    el.addEventListener('change', function (e) { settings[key] = e.target.value; saveSettings(); renderSummary(); });
+  }
+  function renderRangeOptions() {
+    var weakCount = weakNos().length;
+    $('#rangeSel').innerHTML = RANGES.map(function (r) {
+      var label = r[1], dis = '';
+      if (r[0] === 'weak') { label += '（' + weakCount + '首）'; if (!weakCount) dis = ' disabled'; }
+      return '<option value="' + r[0] + '"' + dis + '>' + label + '</option>';
+    }).join('');
+    if (settings.range === 'weak' && !weakCount) settings.range = 'all';
+    $('#rangeSel').value = settings.range;
+    $('#customBox').hidden = settings.range !== 'custom';
+  }
+  function renderVoiceHint() {
+    var h = $('#voiceHint');
+    if (!h) return;
+    if (!canSpeak) {
+      h.textContent = 'このブラウザは音声読み上げに対応していません。文字表示だけで遊べます。';
+      $('#voiceChk').disabled = true; $('#voiceSel').disabled = true; $('#trialBtn').disabled = true;
+    } else if (!jaVoice) h.textContent = '日本語の音声が見つかりません。読み上げが不自然になることがあります。';
+    else h.textContent = '声によって聞こえ方がかなり違います。「試しに聞く」で好みの声を選んでください。';
+  }
+  function renderVoiceOptions() {
+    var sel = $('#voiceSel');
+    if (!sel) return;
+    var vs = jaVoices();
+    sel.innerHTML = vs.length
+      ? vs.map(function (v) { return '<option value="' + esc(v.name) + '">' + esc(v.name.replace(/^Microsoft /, '').replace(/ - Japanese \(Japan\)/, '')) + '</option>'; }).join('')
+      : '<option value="">（日本語の声なし）</option>';
+    if (jaVoice) sel.value = jaVoice.name;
+  }
+  function renderStyleHint() { $('#styleHint').textContent = STYLES[settings.readStyle].hint; }
+
+  var trialToken = 0;
+  async function playTrial() {
+    var btn = $('#trialBtn'), t = ++trialToken;
+    if (btn.dataset.playing) { stopSpeech(); delete btn.dataset.playing; btn.textContent = '▶ 試しに聞く'; return; }
+    stopSpeech();
+    btn.dataset.playing = '1'; btn.textContent = '■ 止める';
+    var p = BY_NO[1];
+    // 試し聞きは「音声で読む」がオフでも鳴らす
+    await say(utterText(p.kamiYomi, KAMI_END), { force: true });
+    if (t === trialToken && btn.dataset.playing) await say(utterText(p.shimoYomi, SHIMO_END), { force: true });
+    if (t === trialToken) { delete btn.dataset.playing; btn.textContent = '▶ 試しに聞く'; }
+  }
+  function renderSummary() {
+    var total = rangeNos().length, n = fieldCount(total);
+    var kara = settings.kara ? Math.min(total - n, n) : 0;
+    $('#summary').textContent = total
+      ? '場に並ぶ札: ' + n + '枚　／　読まれる歌: ' + (n + kara) + '首' + (kara ? '（うち空札 ' + kara + '首）' : '')
+      : '範囲に歌がありません。';
+    $('#startBtn').disabled = total === 0;
+  }
+  function initStart() {
+    buildSeg($('#levelSeg'), 'level', LEVELS, 'level');
+    buildSeg($('#speedSeg'), 'speed', SPEEDS, 'speed');
+    buildSeg($('#styleSeg'), 'readStyle', STYLES, 'readStyle');
+    $('#styleSeg').addEventListener('change', renderStyleHint);
+    renderStyleHint();
+    renderVoiceOptions();
+    $('#voiceSel').addEventListener('change', function (e) { settings.voiceName = e.target.value; saveSettings(); pickVoice(); });
+    $('#trialBtn').addEventListener('click', playTrial);
+    renderRangeOptions();
+    $('#fromNo').value = settings.from;
+    $('#toNo').value = settings.to;
+    $('#countSel').value = settings.count;
+    $('#karaChk').checked = settings.kara;
+    $('#voiceChk').checked = settings.voice && canSpeak;
+    $('#autoChkStart').checked = settings.auto;
+    renderVoiceHint();
+    renderSummary();
+
+    $('#rangeSel').addEventListener('change', function (e) { settings.range = e.target.value; $('#customBox').hidden = settings.range !== 'custom'; saveSettings(); renderSummary(); });
+    $('#fromNo').addEventListener('input', function (e) { settings.from = e.target.value; saveSettings(); renderSummary(); });
+    $('#toNo').addEventListener('input', function (e) { settings.to = e.target.value; saveSettings(); renderSummary(); });
+    $('#countSel').addEventListener('change', function (e) { settings.count = e.target.value; saveSettings(); renderSummary(); });
+    $('#karaChk').addEventListener('change', function (e) { settings.kara = e.target.checked; saveSettings(); renderSummary(); });
+    $('#voiceChk').addEventListener('change', function (e) { settings.voice = e.target.checked; saveSettings(); });
+    $('#autoChkStart').addEventListener('change', function (e) { settings.auto = e.target.checked; saveSettings(); });
+    $('#startBtn').addEventListener('click', startGame);
+    $('#weakBtn').addEventListener('click', showWeak);
+  }
+
+  /* ---------- 対戦 ---------- */
+  var game = { token: 0, timers: [], phase: 'idle' };
+  var fieldEl = $('#field');
+
+  function later(fn, ms) {
+    var t = game.token;
+    var id = setTimeout(function () { if (t === game.token) fn(); }, ms);
+    game.timers.push(id);
+    return id;
+  }
+  function clearTimers() { game.timers.forEach(clearTimeout); game.timers = []; }
+  function cardEl(no) { return fieldEl.querySelector('.card[data-no="' + no + '"]'); }
+
+  function startGame() {
+    var nos = rangeNos();
+    if (!nos.length) return;
+    // iPhone等で音声を有効にするため、ボタン操作の中で一度だけ空の読み上げを行う
+    trialToken++;
+    var tb = $('#trialBtn'); delete tb.dataset.playing; tb.textContent = '▶ 試しに聞く';
+    if (canSpeak && settings.voice) { stopSpeech(); try { speechSynthesis.speak(new SpeechSynthesisUtterance('')); } catch (e) { /* 無視 */ } }
+
+    var shuffled = shuffle(nos), n = fieldCount(nos.length);
+    var fieldNos = shuffled.slice(0, n);
+    var rest = shuffled.slice(n);
+    var kara = settings.kara ? rest.slice(0, Math.min(rest.length, n)) : [];
+
+    game.token++;
+    clearTimers();
+    game.level = LEVELS[settings.level];
+    game.field = {};
+    fieldNos.forEach(function (no) { game.field[no] = true; });
+    game.fieldLeft = n;
+    game.queue = shuffle(fieldNos.concat(kara));
+    game.totalReads = game.queue.length;
+    game.readCount = 0;
+    game.you = []; game.cpu = []; game.ote = 0; game.otePoems = [];
+    game.phase = 'idle';
+    game.first = true;     // 本格読みでは最初に序歌を読む
+    game.prevNo = null;    // 直前に読んだ歌（本格読みで下の句を繰り返すため）
+
+    fieldEl.style.gridTemplateColumns = '';   // 前回の並びが幅の計算に影響しないよう戻す
+    fieldEl.innerHTML = fieldNos.map(function (no) {
+      return '<button class="card" data-no="' + no + '" aria-label="取り札 ' + esc(BY_NO[no].fuda) + '">' + fudaHTML(no) + '</button>';
+    }).join('');
+    $('#cpuName').textContent = 'CPU（' + game.level.label + '）';
+    $('#autoChk').checked = settings.auto;
+    updateScore();
+    $('#readView').hidden = false;
+    $('#answerView').hidden = true;
+    $('#readText').textContent = '';
+    setStatus('まもなく読み上げます…', '');
+    $('#progress').textContent = '';
+    show('game');
+    later(nextPoem, 1300);
+  }
+
+  function updateScore() {
+    $('#scYou').textContent = game.you.length;
+    $('#scCpu').textContent = game.cpu.length;
+    $('#scLeft').textContent = '残り ' + game.fieldLeft + ' 枚';
+    $('#scOte').textContent = 'お手つき ' + game.ote;
+  }
+  function setStatus(text, cls) { var s = $('#status'); s.textContent = text; s.className = 'status' + (cls ? ' ' + cls : ''); }
+
+  function nextPoem() {
+    game.token++;
+    clearTimers();
+    stopSpeech();
+    resetCountdown();
+    if (game.fieldLeft <= 0 || !game.queue.length) { endGame(); return; }
+
+    var no = game.queue.shift();
+    var p = BY_NO[no];
+    game.current = no;
+    game.isKara = !game.field[no];
+    game.kimari = kimariLen(no, [no].concat(game.queue));
+    game.cpuKnows = Math.random() < game.level.know;
+    game.chars = Array.from(p.kamiYomi);
+    game.pos = 0; game.count = 0; game.kimariHit = false; game.kamiEnded = false;
+    game.locked = false;
+    game.readCount++;
+    fieldEl.classList.remove('locked');
+
+    $('#readView').hidden = false;
+    $('#answerView').hidden = true;
+    $('#progress').textContent = game.readCount + ' / ' + game.totalReads + ' 首目';
+    setStatus('', '');
+    game.phase = 'prelude';   // この間は札を触っても判定しない
+
+    var token = game.token, pre = null;
+    if (isHonkaku() && voiceOn()) pre = game.first ? 'joka' : (game.prevNo ? 'shimo' : null);
+    game.first = false;
+    prelude(token, pre).then(function (ok) { if (ok && token === game.token) startKami(); });
+  }
+
+  // 本格読み：上の句の前に、序歌または前の歌の下の句をもう一度読む
+  async function prelude(token, pre) {
+    function alive() { return token === game.token; }
+    if (pre === 'joka') {
+      showPlain('序歌', JOKA.kami + '　' + JOKA.shimo);
+      await say(utterText(JOKA.kamiYomi, KAMI_END)); if (!alive()) return false;
+      await say(utterText(JOKA.shimoYomi, SHIMO_END)); if (!alive()) return false;
+      await wait(800); if (!alive()) return false;
+      await say(utterText(JOKA.shimoYomi, SHIMO_END)); if (!alive()) return false;
+      await wait(1000);
+    } else if (pre === 'shimo') {
+      showPlain('前の歌の下の句', BY_NO[game.prevNo].shimo);
+      await say(utterText(BY_NO[game.prevNo].shimoYomi, SHIMO_END)); if (!alive()) return false;
+      await wait(1000);
+    }
+    return alive();
+  }
+  function showPlain(label, text) {
+    $('#readLabel').textContent = label;
+    var el = $('#readText');
+    el.classList.add('prelude');
+    el.textContent = text;
+  }
+
+  function startKami() {
+    var p = BY_NO[game.current], token = game.token;
+    $('#readLabel').textContent = '上の句';
+    $('#readText').classList.remove('prelude');
+    game.phase = 'reading';
+    game.ticking = false; game.boundSeen = false; game.boundIdx = 0;
+    renderRead();
+    if (voiceOn()) {
+      var u = buildUtter(p.kamiYomi, isHonkaku(), KAMI_END);
+      say(u.text, {
+        onStart: function () { if (token === game.token) startTick(); },
+        // 音声が今どこを読んでいるか分かる場合は、文字表示をそこに合わせる
+        onBoundary: function (ci) {
+          if (token !== game.token) return;
+          var idx = u.map[Math.min(ci, u.map.length - 1)];
+          game.boundSeen = true;
+          game.boundIdx = Math.max(game.boundIdx, idx);
+          advanceTo(idx);
+        }
+      }).then(function () { if (token === game.token) advanceTo(game.chars.length); });
+      later(startTick, 1500);   // 読み始めの合図が来ない環境向け
+    } else {
+      startTick();
+    }
+  }
+
+  function renderRead() {
+    var shown = game.chars.slice(0, game.pos).join('').replace(/ /g, '　');
+    $('#readText').innerHTML = esc(shown) + (game.phase === 'reading' && game.pos < game.chars.length ? '<span class="cursor"></span>' : '');
+  }
+  function startTick() { if (game.ticking) return; game.ticking = true; tick(); }
+  function charMs() { var s = SPEEDS[settings.speed]; return isHonkaku() ? s.hMs : s.ms; }
+  function charDelay(i) {
+    // 句の切れ目は、本格読みでは句末をのばす分も待つ
+    return game.chars[i] === ' ' ? charMs() * 2.5 : charMs();
+  }
+  function tick() {
+    if (game.phase !== 'reading' || game.pos >= game.chars.length) return;
+    // 音声の位置が分かるときは、表示が音声より3文字以上先に行かないようにする
+    if (game.boundSeen && game.pos >= game.boundIdx + 3) { later(tick, 80); return; }
+    later(function () { advanceTo(game.pos + 1); tick(); }, charDelay(game.pos));
+  }
+  // 読み上げ表示を idx 文字目まで進める
+  function advanceTo(idx) {
+    if (game.phase !== 'reading') return;
+    idx = Math.min(idx, game.chars.length);
+    if (idx <= game.pos) return;
+    while (game.pos < idx) {
+      if (game.chars[game.pos++] !== ' ') game.count++;
+      if (!game.kimariHit && game.count >= game.kimari) { game.kimariHit = true; onKimari(); }
+    }
+    renderRead();
+    if (game.pos >= game.chars.length && !game.kamiEnded) { game.kamiEnded = true; onKamiEnd(); }
+  }
+  function onKimari() {
+    if (!game.isKara && game.cpuKnows) later(cpuTake, rand(game.level.min, game.level.max));
+  }
+  function onKamiEnd() {
+    if (game.isKara) later(finishKara, 2600);
+    else if (!game.cpuKnows) later(cpuTake, rand(game.level.umin, game.level.umax));
+  }
+  function cpuTake() { take('cpu'); }
+
+  function take(by) {
+    if (game.phase !== 'reading') return;
+    game.phase = 'taken';
+    clearTimers();
+    game.pos = game.chars.length;
+    renderRead();
+    var no = game.current;
+    delete game.field[no];
+    game.fieldLeft--;
+    (by === 'you' ? game.you : game.cpu).push(no);
+    addRecord(no, by === 'you' ? 'you' : 'cpu');
+    updateScore();
+    var el = cardEl(no);
+    if (el) {
+      el.classList.add(by === 'you' ? 'taken-you' : 'taken-cpu');
+      setTimeout(function () { el.classList.add('gone'); el.setAttribute('tabindex', '-1'); }, by === 'you' ? 450 : 1100);
+    }
+    showAnswer(no, by);
+  }
+  function finishKara() {
+    if (game.phase !== 'reading') return;
+    game.phase = 'taken';
+    clearTimers();
+    showAnswer(game.current, null);
+  }
+
+  function showAnswer(no, by) {
+    var p = BY_NO[no];
+    var badge = $('#ansBadge');
+    badge.textContent = by === 'you' ? 'あなたが取りました' : by === 'cpu' ? 'コンピューターが取りました' : '空札（場にない歌）';
+    badge.className = 'badge' + (by ? ' ' + by : '');
+    $('#ansHead').textContent = '第' + p.no + '番　' + p.author + (game.locked ? '　（お手つき）' : '');
+    $('#ansKami').textContent = p.kami;
+    $('#ansShimo').textContent = p.shimo;
+    $('#readView').hidden = true;
+    $('#answerView').hidden = false;
+    $('#nextBtn').textContent = game.fieldLeft <= 0 ? '結果を見る ▶' : '次の歌へ ▶';
+
+    // 下の句を読み上げ（上の句の読み上げが残っていれば、その後に続けて読まれる）
+    var token = game.token, done = false;
+    game.ready = false;
+    function ready() {
+      if (done || token !== game.token) return;
+      done = true;
+      game.ready = true;
+      if ($('#autoChk').checked) startCountdown();
+    }
+    game.prevNo = no;
+    var spoke = voiceOn();
+    if (spoke) say(utterText(p.shimoYomi, SHIMO_END)).then(ready);
+    var ms = charMs();
+    later(ready, spoke ? (p.kamiYomi.length + p.shimoYomi.length) * ms * 2 + 3000 : 2200);
+  }
+
+  var countdownId = null;
+  function startCountdown() {
+    resetCountdown();
+    var fill = $('#countFill');
+    void fill.offsetWidth;
+    fill.style.transition = 'width ' + COUNTDOWN_MS + 'ms linear';
+    fill.style.width = '100%';
+    countdownId = later(goNext, COUNTDOWN_MS);
+  }
+  function resetCountdown() {
+    if (countdownId) { clearTimeout(countdownId); countdownId = null; }
+    var fill = $('#countFill');
+    fill.style.transition = 'none';
+    fill.style.width = '0';
+  }
+  function goNext() {
+    if (game.phase !== 'taken') return;
+    if (game.fieldLeft <= 0) endGame(); else nextPoem();
+  }
+
+  function otetsuki(card) {
+    game.ote++;
+    game.locked = true;
+    fieldEl.classList.add('locked');
+    if (game.otePoems.indexOf(game.current) < 0) game.otePoems.push(game.current);
+    addRecord(game.current, 'ote');
+    shake(card);
+    setStatus('お手つき！ この歌ではもう取れません', 'bad');
+    updateScore();
+  }
+  function shake(card) {
+    card.classList.remove('shake');
+    void card.offsetWidth;
+    card.classList.add('shake');
+    setTimeout(function () { card.classList.remove('shake'); }, 450);
+  }
+  function onCard(card) {
+    if (!card || card.classList.contains('gone') || game.phase !== 'reading') return;
+    if (game.locked) { shake(card); return; }
+    var no = +card.dataset.no;
+    if (no === game.current && !game.isKara) take('you');
+    else otetsuki(card);
+  }
+  // 速さが大事なので、指が触れた瞬間(pointerdown)で判定する
+  fieldEl.addEventListener('pointerdown', function (e) {
+    var card = e.target.closest('.card');
+    if (!card) return;
+    e.preventDefault();
+    onCard(card);
+  });
+  // キーボード操作（Enter / Space）用
+  fieldEl.addEventListener('click', function (e) { if (e.detail === 0) onCard(e.target.closest('.card')); });
+
+  $('#nextBtn').addEventListener('click', goNext);
+  $('#autoChk').addEventListener('change', function (e) {
+    settings.auto = e.target.checked;
+    saveSettings();
+    if (!settings.auto) resetCountdown();
+    else if (game.phase === 'taken' && game.ready) startCountdown();
+  });
+  document.addEventListener('keydown', function (e) {
+    if ($('#game').hidden || game.phase !== 'taken') return;
+    if ((e.key === 'Enter' || e.key === ' ') && !(e.target.closest && e.target.closest('.card, input'))) { e.preventDefault(); goNext(); }
+  });
+  $('#quitBtn').addEventListener('click', function () {
+    if (!confirm('対戦をやめて設定画面に戻りますか？（ここまでの苦手の記録は残ります）')) return;
+    stopGame();
+    renderRangeOptions(); renderSummary();
+    show('start');
+  });
+  function stopGame() { game.token++; clearTimers(); stopSpeech(); resetCountdown(); game.phase = 'idle'; }
+
+  /* ---------- 札の並べ方（画面に収まる大きさを計算） ---------- */
+  function layoutField() {
+    if ($('#game').hidden) return;
+    var n = fieldEl.children.length;
+    if (!n) return;
+    var W = fieldEl.parentElement.clientWidth;
+    var top = fieldEl.getBoundingClientRect().top + window.scrollY;
+    var H = Math.max(180, window.innerHeight - top - 12);
+    var g = W < 520 ? 5 : 8, R = 1.404, best = { w: 0, c: 1 };
+    for (var c = 1; c <= n; c++) {
+      var rows = Math.ceil(n / c);
+      var w = Math.min((W - (c - 1) * g) / c, ((H - (rows - 1) * g) / rows) / R);
+      if (w > best.w) best = { w: w, c: c };
+    }
+    var cw = Math.floor(Math.min(best.w, 124)), cols = best.c;
+    if (cw >= 124) cols = Math.min(n, Math.floor((W + g) / (cw + g)));
+    if (cw < 46) { cw = 46; cols = Math.max(1, Math.floor((W + g) / (cw + g))); }
+    fieldEl.style.setProperty('--cw', cw + 'px');
+    fieldEl.style.setProperty('--gap', g + 'px');
+    fieldEl.style.gridTemplateColumns = 'repeat(' + cols + ', ' + cw + 'px)';
+  }
+  var resizeTimer = null;
+  window.addEventListener('resize', function () { clearTimeout(resizeTimer); resizeTimer = setTimeout(layoutField, 120); });
+
+  /* ---------- 結果 ---------- */
+  function poemItemHTML(no, metaHTML) {
+    var p = BY_NO[no];
+    return '<li class="poem-item"><div class="pi-no">' + p.no + '</div>' +
+      '<div class="pi-body"><div class="pi-kami">' + esc(p.kami) + '</div><div class="pi-shimo">' + esc(p.shimo) + '</div>' +
+      '<div class="pi-meta">' + esc(p.author) + (metaHTML ? '　' + metaHTML : '') + '</div></div>' +
+      '<div class="card mini" aria-hidden="true">' + fudaHTML(no) + '</div></li>';
+  }
+  function endGame() {
+    stopGame();
+    game.phase = 'done';
+    var y = game.you.length, c = game.cpu.length;
+    $('#resTitle').textContent = y > c ? '勝ち！' : y < c ? '負け…' : '引き分け';
+    $('#resYou').textContent = y;
+    $('#resCpu').textContent = c;
+    $('#resOte').textContent = game.ote;
+    $('#resNote').textContent = 'コンピューターの強さ: ' + game.level.label + '　／　読まれた歌: ' + game.readCount + '首';
+    var list = [];
+    game.cpu.forEach(function (no) { if (list.indexOf(no) < 0) list.push(no); });
+    game.otePoems.forEach(function (no) { if (list.indexOf(no) < 0) list.push(no); });
+    list.sort(function (a, b) { return a - b; });
+    $('#resList').innerHTML = list.length
+      ? list.map(function (no) {
+          var tags = [];
+          if (game.cpu.indexOf(no) >= 0) tags.push('<span class="tag">取られた</span>');
+          if (game.otePoems.indexOf(no) >= 0) tags.push('<span class="tag">お手つき</span>');
+          return poemItemHTML(no, tags.join(''));
+        }).join('')
+      : '<li class="empty">取られた歌もお手つきもありません。完璧です！</li>';
+    show('result');
+  }
+  $('#againBtn').addEventListener('click', startGame);
+  $('#toStartBtn').addEventListener('click', function () { renderRangeOptions(); renderSummary(); show('start'); });
+  $('#resWeakBtn').addEventListener('click', showWeak);
+
+  /* ---------- 苦手な歌 ---------- */
+  function showWeak() {
+    var nos = weakNos();
+    $('#weakList').innerHTML = nos.length
+      ? nos.map(function (no) {
+          var r = records[no];
+          return poemItemHTML(no, '<span class="tag">取られた ' + (r.cpu || 0) + '</span><span class="tag">お手つき ' + (r.ote || 0) + '</span><span class="tag">取った ' + (r.you || 0) + '</span>');
+        }).join('')
+      : '<li class="empty">まだ記録がありません。対戦するとここに苦手な歌がたまっていきます。</li>';
+    $('#weakPlayBtn').disabled = !nos.length;
+    $('#weakClearBtn').disabled = !Object.keys(records).length;
+    show('weak');
+  }
+  $('#weakPlayBtn').addEventListener('click', function () {
+    settings.range = 'weak';
+    saveSettings();
+    renderRangeOptions(); renderSummary();
+    startGame();
+  });
+  $('#weakBackBtn').addEventListener('click', function () { renderRangeOptions(); renderSummary(); show('start'); });
+  $('#weakClearBtn').addEventListener('click', function () {
+    if (!confirm('苦手な歌の記録をすべて消します。元に戻せません。よろしいですか？')) return;
+    records = {};
+    store.set(REC_KEY, records);
+    showWeak();
+  });
+
+  if (POEMS.length !== 100) {
+    document.querySelector('#start').innerHTML = '<div class="panel"><h2>歌のデータを読み込めませんでした</h2><p>このページと同じフォルダに data.js があるか確認してください。</p></div>';
+    return;
+  }
+  initStart();
+})();
+</script>
+</body>
+</html>
