@@ -145,6 +145,14 @@ input[type="number"] { width: 5em; }
 
 .field-wrap { flex: 1; min-width: 0; width: 100%; display: flex; justify-content: center; align-items: flex-start; }
 .field { display: grid; gap: var(--gap, 8px); justify-content: center; --cw: 72px; }
+/* 半分を相手向きに並べるとき：上が相手の陣（まとまりごと180°回す）、下が自分の陣 */
+.field.split { display: flex; flex-direction: column; align-items: center; gap: var(--gap, 8px); }
+.field.split .side { display: grid; gap: var(--gap, 8px); justify-content: center; }
+.field.split .side.enemy { transform: rotate(180deg); }
+.field .divider {
+  align-self: stretch; display: flex; justify-content: space-between; height: 14px; align-items: center;
+  border-top: 2px dashed var(--line); font-size: .7rem; line-height: 1; color: var(--muted); padding-top: 3px;
+}
 .card {
   appearance: none; width: var(--cw); height: calc(var(--cw) * 1.404); padding: calc(var(--cw) * .07);
   background: var(--card); color: var(--card-ink); border: calc(var(--cw) * .045) solid var(--card-edge);
@@ -263,6 +271,8 @@ body.has-deco #start .credit { display: table; background: var(--surface); paddi
           <option value="50">50枚</option>
           <option value="all">範囲の全部</option>
         </select>
+        <div class="sub"><label class="check"><input type="checkbox" id="oppChk"> 半分を相手向きに並べる（本番の競技と同じ）</label></div>
+        <p class="hint">オンにすると、場の札の半分を「相手の陣」として上側に逆さ向きで並べます。競技では自分の陣と相手の陣に25枚ずつ並べます。</p>
       </div>
     </div>
     <div class="field-row">
@@ -276,6 +286,8 @@ body.has-deco #start .credit { display: table; background: var(--surface); paddi
       <span class="lbl">読み上げ</span>
       <div>
         <label class="check"><input type="checkbox" id="voiceChk"> 音声で読む</label>
+        <div class="sub"><label class="check"><input type="checkbox" id="jokaChk"> 最初に序歌（じょか）を読む</label></div>
+        <p class="hint">序歌は試合の始めに読む練習用の歌（難波津に 咲くやこの花…）で、百人一首には含まれません。下の句は2回読みます。</p>
         <div class="sub"><span class="sublbl">読み方</span><div class="seg" id="styleSeg"></div></div>
         <p class="hint" id="styleHint"></p>
         <div class="sub"><span class="sublbl">速さ</span><div class="seg" id="speedSeg"></div></div>
@@ -766,7 +778,7 @@ window.WAFU_BG = (function () {
   };
   var SETTINGS_KEY = 'hyakunin.taisen.settings.v1';
   var REC_KEY = 'hyakunin.records.v1';   // ②のアプリと共有する予定の記録
-  var DEFAULTS = { level: 'normal', range: 'all', from: 1, to: 100, count: '20', kara: false, voice: true, speed: 'normal', auto: true, readStyle: 'simple', voiceName: '' };
+  var DEFAULTS = { level: 'normal', range: 'all', from: 1, to: 100, count: '20', kara: false, voice: true, speed: 'normal', auto: true, readStyle: 'simple', voiceName: '', oppSide: false, joka: true };
   var settings = Object.assign({}, DEFAULTS, store.get(SETTINGS_KEY, {}));
   var records = store.get(REC_KEY, {}) || {};
   function saveSettings() { store.set(SETTINGS_KEY, settings); }
@@ -819,7 +831,7 @@ window.WAFU_BG = (function () {
   // 表示順はこの並び
   var STYLES = {
     simple:  { label: 'シンプル', hint: '上の句をそのまま読みます。テンポよく進みます。' },
-    honkaku: { label: '本格（競技かるた風）', hint: '競技かるたの読み方で、序歌（じょか：試合の最初に読む歌）から始め、同じ高さで句の終わりをのばして読みます。次の歌の前に、前の歌の下の句をもう一度読みます。あらかじめ作った音声（VOICEVOX:No.7）を使うので、「声」の選択は使いません。' }
+    honkaku: { label: '本格（競技かるた風）', hint: '競技かるたの読み方で、同じ高さで句の終わりをのばして読みます。次の歌の前に、前の歌の下の句をもう一度読みます。あらかじめ作った音声（VOICEVOX:No.7）を使うので、「声」の選択は使いません。' }
   };
   // 序歌（百人一首には含まれない歌。競技かるたで最初に読まれる）
   var JOKA = { kami: '難波津に 咲くやこの花 冬ごもり', shimo: '今を春べと 咲くやこの花', kamiYomi: 'なにわずに さくやこのはな ふゆごもり', shimoYomi: 'いまおはるべと さくやこのはな' };
@@ -929,7 +941,7 @@ window.WAFU_BG = (function () {
         a.onended = function () { fin(true); };
         a.onerror = function () { fin(false); };
         var fb = setTimeout(function () { fin(false); }, (REC[key].d / (REC_RATE[settings.speed] || 1) + 4) * 1000);
-        a.src = 'voice/' + key + '.mp3?v=3';
+        a.src = 'voice/' + key + '.mp3';
         a.playbackRate = REC_RATE[settings.speed] || 1;
         var pr = a.play();
         if (pr && pr.catch) pr.catch(function () { fin(false); });
@@ -1135,6 +1147,10 @@ window.WAFU_BG = (function () {
     $('#fromNo').addEventListener('input', function (e) { settings.from = e.target.value; saveSettings(); renderSummary(); });
     $('#toNo').addEventListener('input', function (e) { settings.to = e.target.value; saveSettings(); renderSummary(); });
     $('#countSel').addEventListener('change', function (e) { settings.count = e.target.value; saveSettings(); renderSummary(); });
+    $('#oppChk').checked = settings.oppSide;
+    $('#oppChk').addEventListener('change', function (e) { settings.oppSide = e.target.checked; saveSettings(); });
+    $('#jokaChk').checked = settings.joka;
+    $('#jokaChk').addEventListener('change', function (e) { settings.joka = e.target.checked; saveSettings(); });
     $('#karaChk').addEventListener('change', function (e) { settings.kara = e.target.checked; saveSettings(); renderSummary(); });
     $('#voiceChk').addEventListener('change', function (e) { settings.voice = e.target.checked; saveSettings(); });
     $('#autoChkStart').addEventListener('change', function (e) { settings.auto = e.target.checked; saveSettings(); });
@@ -1182,13 +1198,27 @@ window.WAFU_BG = (function () {
     game.readCount = 0;
     game.you = []; game.cpu = []; game.ote = 0; game.otePoems = [];
     game.phase = 'idle';
-    game.first = true;     // 本格読みでは最初に序歌を読む
+    game.first = true;     // 最初の1首の前だけ序歌を読む（設定でオンのとき）
     game.prevNo = null;    // 直前に読んだ歌（本格読みで下の句を繰り返すため）
 
     fieldEl.style.gridTemplateColumns = '';   // 前回の並びが幅の計算に影響しないよう戻す
-    fieldEl.innerHTML = fieldNos.map(function (no) {
-      return '<button class="card" data-no="' + no + '" aria-label="取り札 ' + esc(BY_NO[no].fuda) + '">' + fudaHTML(no) + '</button>';
-    }).join('');
+    function cardsHTML(list) {
+      return list.map(function (no) {
+        return '<button class="card" data-no="' + no + '" aria-label="取り札 ' + esc(BY_NO[no].fuda) + '">' + fudaHTML(no) + '</button>';
+      }).join('');
+    }
+    // 半分を相手向きにするときは、場の札の半分（端数は自分の陣）を相手の陣として上に逆さ向きで並べる
+    var split = settings.oppSide && n >= 2;
+    fieldEl.classList.toggle('split', split);
+    if (split) {
+      var half = Math.floor(n / 2);
+      fieldEl.innerHTML =
+        '<div class="side enemy" role="group" aria-label="相手の陣（相手向きの札）">' + cardsHTML(fieldNos.slice(0, half)) + '</div>' +
+        '<div class="divider" aria-hidden="true"><span>▲ 相手の陣</span><span>自分の陣 ▼</span></div>' +
+        '<div class="side own" role="group" aria-label="自分の陣">' + cardsHTML(fieldNos.slice(half)) + '</div>';
+    } else {
+      fieldEl.innerHTML = cardsHTML(fieldNos);
+    }
     $('#cpuName').textContent = 'CPU（' + game.level.label + '）';
     $('#autoChk').checked = settings.auto;
     updateScore();
@@ -1285,6 +1315,11 @@ window.WAFU_BG = (function () {
     game.cpuKnows = Math.random() < game.level.know;
     game.chars = Array.from(p.kamiYomi);
     game.pos = 0; game.count = 0; game.kimariHit = false; game.kamiEnded = false;
+    // 決まり字の最後の文字が、読み（空白を含む）の何文字目か
+    game.kimariEndPos = game.chars.length - 1;
+    for (var ci = 0, cnt = 0; ci < game.chars.length; ci++) {
+      if (game.chars[ci] !== ' ' && ++cnt === game.kimari) { game.kimariEndPos = ci; break; }
+    }
     game.locked = false;
     game.readCount++;
     fieldEl.classList.remove('locked');
@@ -1296,12 +1331,17 @@ window.WAFU_BG = (function () {
     game.phase = 'prelude';   // この間は札を触っても判定しない
 
     var token = game.token, pre = null;
-    if (isHonkaku() && voiceOn()) pre = game.first ? 'joka' : (game.prevNo ? 'shimo' : null);
+    // 序歌は設定でオンのとき、試合の最初に1回だけ読む（シンプル・本格のどちらでも）
+    // 本格読みでは、2首目からは前の歌の下の句をもう一度読んでから次の上の句へ
+    if (voiceOn()) {
+      if (game.first && settings.joka) pre = 'joka';
+      else if (isHonkaku() && game.prevNo) pre = 'shimo';
+    }
     game.first = false;
     prelude(token, pre).then(function (ok) { if (ok && token === game.token) startKami(); });
   }
 
-  // 本格読み：上の句の前に、序歌または前の歌の下の句をもう一度読む
+  // 上の句の前に、序歌（設定でオンのとき）または前の歌の下の句（本格読み）を読む
   async function prelude(token, pre) {
     function alive() { return token === game.token; }
     if (useRec()) {
@@ -1408,10 +1448,17 @@ window.WAFU_BG = (function () {
     if (idx <= game.pos) return;
     while (game.pos < idx) {
       if (game.chars[game.pos++] !== ' ') game.count++;
-      if (!game.kimariHit && game.count >= game.kimari) { game.kimariHit = true; onKimari(); }
+      // 決まり字を読み終えた（決まり字の次の文字または句の切れ目に進んだ）ときに、CPUは反応し始める。
+      // 決まり字の最後の文字を読み始めた時点では、まだ取らない（強さに関係なく）
+      if (!game.kimariHit && game.pos >= game.kimariEndPos + 2) { game.kimariHit = true; onKimari(); }
     }
     renderRead();
-    if (game.pos >= game.chars.length && !game.kamiEnded) { game.kamiEnded = true; onKamiEnd(); }
+    if (game.pos >= game.chars.length && !game.kamiEnded) {
+      game.kamiEnded = true;
+      // 決まり字が上の句の最後の文字までかかる場合は、その文字を読み終える分だけ待つ
+      if (!game.kimariHit) { game.kimariHit = true; later(onKimari, charMs()); }
+      onKamiEnd();
+    }
   }
   function onKimari() {
     if (!game.isKara && game.cpuKnows) later(cpuTake, rand(game.level.min, game.level.max));
@@ -1557,23 +1604,30 @@ window.WAFU_BG = (function () {
   /* ---------- 札の並べ方（画面に収まる大きさを計算） ---------- */
   function layoutField() {
     if ($('#game').hidden) return;
-    var n = fieldEl.children.length;
+    var sides = fieldEl.classList.contains('split') ? Array.prototype.slice.call(fieldEl.querySelectorAll('.side')) : null;
+    // groups: 並べるまとまりごとの枚数（相手の陣と自分の陣に分けるときは2つ）
+    var groups = sides ? sides.map(function (s) { return s.querySelectorAll('.card').length; }) : [fieldEl.querySelectorAll('.card').length];
+    var n = Math.max.apply(null, groups);
     if (!n) return;
     var W = fieldEl.parentElement.clientWidth;
     var top = fieldEl.getBoundingClientRect().top + window.scrollY;
-    var H = Math.max(180, window.innerHeight - top - 12);
     var g = W < 520 ? 5 : 8, R = 1.404, best = { w: 0, c: 1 };
+    var DIVIDER_H = sides ? 14 + 2 * g : 0;   // 陣の境目の線と、その上下の隙間
+    var H = Math.max(180, window.innerHeight - top - 12 - DIVIDER_H);
+    function rowsFor(c) { return groups.reduce(function (s, k) { return s + Math.ceil(k / c); }, 0); }
     for (var c = 1; c <= n; c++) {
-      var rows = Math.ceil(n / c);
-      var w = Math.min((W - (c - 1) * g) / c, ((H - (rows - 1) * g) / rows) / R);
+      var rows = rowsFor(c);
+      var w = Math.min((W - (c - 1) * g) / c, ((H - (rows - groups.length) * g) / rows) / R);
       if (w > best.w) best = { w: w, c: c };
     }
     var cw = Math.floor(Math.min(best.w, 124)), cols = best.c;
     if (cw >= 124) cols = Math.min(n, Math.floor((W + g) / (cw + g)));
-    if (cw < 46) { cw = 46; cols = Math.max(1, Math.floor((W + g) / (cw + g))); }
+    if (cw < 46) { cw = 46; cols = Math.max(1, Math.min(n, Math.floor((W + g) / (cw + g)))); }
     fieldEl.style.setProperty('--cw', cw + 'px');
     fieldEl.style.setProperty('--gap', g + 'px');
-    fieldEl.style.gridTemplateColumns = 'repeat(' + cols + ', ' + cw + 'px)';
+    var tpl = 'repeat(' + cols + ', ' + cw + 'px)';
+    if (sides) { fieldEl.style.gridTemplateColumns = ''; sides.forEach(function (s) { s.style.gridTemplateColumns = tpl; }); }
+    else fieldEl.style.gridTemplateColumns = tpl;
   }
   var resizeTimer = null;
   window.addEventListener('resize', function () { clearTimeout(resizeTimer); resizeTimer = setTimeout(layoutField, 120); });
