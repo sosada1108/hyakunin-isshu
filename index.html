@@ -941,7 +941,7 @@ window.WAFU_BG = (function () {
         a.onended = function () { fin(true); };
         a.onerror = function () { fin(false); };
         var fb = setTimeout(function () { fin(false); }, (REC[key].d / (REC_RATE[settings.speed] || 1) + 4) * 1000);
-        a.src = 'voice/' + key + '.mp3';
+        a.src = 'voice/' + key + '.mp3?v=3';
         a.playbackRate = REC_RATE[settings.speed] || 1;
         var pr = a.play();
         if (pr && pr.catch) pr.catch(function () { fin(false); });
