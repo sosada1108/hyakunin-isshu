@@ -92,6 +92,7 @@ input[type="number"] { width: 5em; }
 .check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
 .check input { width: 20px; height: 20px; accent-color: var(--accent); }
 .hint { color: var(--muted); font-size: .85rem; margin: 6px 0 0; }
+.notice { margin: 0 0 4px; padding: 8px 12px; border: 1px solid var(--bad); border-left-width: 4px; border-radius: 10px; background: var(--surface); color: var(--ink); font-size: .9rem; }
 .sub { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
 .sublbl { font-size: .85rem; color: var(--muted); min-width: 3em; }
 #voiceSel { max-width: 100%; min-width: 0; flex: 1 1 180px; }
@@ -179,9 +180,41 @@ input[type="number"] { width: 5em; }
 .pi-meta .tag { display: inline-block; margin-right: 6px; }
 .mini { --cw: 46px; pointer-events: none; box-shadow: none; }
 .empty { color: var(--muted); text-align: center; padding: 18px 0; }
+
+/* ---------- 開始画面の和風背景（勝った回数で豪華になる） ---------- */
+.deco { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+.deco .dl { position: absolute; overflow: visible; }
+.deco .petal { position: absolute; width: calc(15px * var(--s, 1)); height: calc(16px * var(--s, 1)); transform: rotate(35deg); }
+.deco .petal svg, .deco .kira { display: block; width: 100%; height: 100%; }
+.deco .kira {
+  position: absolute; width: calc(16px * var(--s, 1)); height: calc(16px * var(--s, 1)); opacity: .8;
+  background: radial-gradient(circle, #fffbe6 0 18%, transparent 20%), conic-gradient(from 45deg, transparent 0 20%, #fff4c4 25%, transparent 30% 45%, #fff4c4 50%, transparent 55% 70%, #fff4c4 75%, transparent 80% 95%, #fff4c4 100%);
+  -webkit-mask: radial-gradient(circle, #000 0 30%, transparent 70%); mask: radial-gradient(circle, #000 0 30%, transparent 70%);
+}
+.deco .frame { position: absolute; inset: 8px; border: 3px solid #d8b55a; box-shadow: inset 0 0 0 5px #9e2a21, inset 0 0 0 8px #e8cd7e, 0 0 0 8px rgba(158,42,33,.9); border-radius: 4px; }
+@media (prefers-reduced-motion: no-preference) {
+  .deco .petal { top: -6vh !important; animation: wafuFall linear infinite; }
+  .deco .kira { animation: wafuKira ease-in-out infinite; }
+}
+@keyframes wafuFall {
+  0% { transform: translate(0, 0) rotate(0deg); }
+  50% { transform: translate(var(--dx, 30px), 56vh) rotate(220deg); }
+  100% { transform: translate(0, 114vh) rotate(440deg); }
+}
+@keyframes wafuKira { 0%, 100% { opacity: .1; transform: scale(.5); } 50% { opacity: 1; transform: scale(1.1); } }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .deco { filter: brightness(.62) saturate(.9); } }
+:root[data-theme="dark"] .deco { filter: brightness(.62) saturate(.9); }
+body.has-deco #start { position: relative; z-index: 1; }
+body.has-deco #start .hero { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; box-shadow: var(--shadow); }
+body.has-deco #start .hero, body.has-deco #start .panel {
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+}
+body.has-deco #start .credit { display: table; background: var(--surface); padding: 2px 10px; border-radius: 8px; }
 </style>
 </head>
 <body>
+<div class="deco" id="deco" aria-hidden="true" hidden></div>
 
 <!-- ===== 開始画面 ===== -->
 <main id="start" class="page">
@@ -200,6 +233,7 @@ input[type="number"] { width: 5em; }
       <li>続く下の句が書かれた札を、コンピューターより先にタップ。</li>
       <li>違う札を触ると「お手つき」。その歌ではもう取れません。</li>
       <li>場の札がなくなった時、多く取った方の勝ちです。</li>
+      <li>20枚以上の対戦で勝ち続けると、この画面の背景が豪華になります（強いコンピューターに勝つほど豪華）。</li>
     </ol>
   </section>
 
@@ -256,6 +290,7 @@ input[type="number"] { width: 5em; }
     </div>
     <p class="hint" id="summary"></p>
   </section>
+  <p class="notice" id="winNotice" hidden></p>
 
   <div class="actions">
     <button class="btn primary" id="startBtn">対戦をはじめる</button>
@@ -341,6 +376,381 @@ input[type="number"] { width: 5em; }
 <script src="data.js?v=2"></script>
 <script src="voice/timings.js?v=3"></script>
 <script>
+/* ---------- 開始画面の和風背景（勝った回数で12段階） ----------
+   1〜3: やさしい（1勝・3勝・10勝）／4〜6: ふつう／7〜9: つよい／10〜12: 達人
+   画像ファイルは使わず、SVG で描く。 */
+window.WAFU_BG = (function () {
+  'use strict';
+  var NS = 'xmlns="http://www.w3.org/2000/svg"';
+  function f(n) { return Math.round(n * 10) / 10; }
+  function pol(r, deg) { var a = deg * Math.PI / 180; return f(r * Math.cos(a)) + ',' + f(r * Math.sin(a)); }
+  // 毎回同じ配置になる乱数
+  function rng(seed) { return function () { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }; }
+  function cover(inner, style) {
+    return '<svg ' + NS + ' class="dl" width="100%" height="100%" style="left:0;top:0;width:100%;height:100%;' + (style || '') + '">' + inner + '</svg>';
+  }
+  function place(style, vb, par, inner) {
+    return '<svg ' + NS + ' class="dl" style="' + style + '" viewBox="' + vb + '" preserveAspectRatio="' + par + '">' + inner + '</svg>';
+  }
+  // 画面に対する割合(%)の位置に、px の大きさで置く
+  function at(xp, yp, inner) { return '<svg x="' + f(xp) + '%" y="' + f(yp) + '%" overflow="visible">' + inner + '</svg>'; }
+  function tr(x, y, rot, s) { return 'transform="translate(' + f(x) + ',' + f(y) + ') rotate(' + f(rot || 0) + ') scale(' + f(s || 1) + ')"'; }
+
+  /* ----- 文様（くり返し模様） ----- */
+  function patSeigaiha(id, bg, line, scale, sw) {   // 青海波
+    var g = '';
+    [[-10, [20]], [0, [0, 40]], [10, [20]], [20, [0, 40]], [30, [20]]].forEach(function (row) {
+      row[1].forEach(function (x) {
+        [20, 15, 10, 5].forEach(function (r) { g += '<circle cx="' + x + '" cy="' + row[0] + '" r="' + r + '"/>'; });
+      });
+    });
+    return '<pattern id="' + id + '" width="40" height="20" patternUnits="userSpaceOnUse" patternTransform="scale(' + scale + ')">' +
+      '<g fill="' + bg + '" stroke="' + line + '" stroke-width="' + sw + '">' + g + '</g></pattern>';
+  }
+  function patShippo(id, line, s, sw) {               // 七宝
+    var h = s / 2, c = '';
+    [[0, 0], [s, 0], [0, s], [s, s], [h, h]].forEach(function (p) { c += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="' + h + '"/>'; });
+    return '<pattern id="' + id + '" width="' + s + '" height="' + s + '" patternUnits="userSpaceOnUse"><g fill="none" stroke="' + line + '" stroke-width="' + sw + '">' + c + '</g></pattern>';
+  }
+  function patKikko(id, line, a, sw) {                // 亀甲
+    var h = a * Math.sqrt(3);
+    var hex = function (k) {
+      var b = a * k, ox = a - b, oy = (h - h * k) / 2, hh = h * k;
+      return 'M' + f(ox) + ',' + f(oy + hh / 2) + ' L' + f(ox + b / 2) + ',' + f(oy) + ' L' + f(ox + 1.5 * b) + ',' + f(oy) +
+        ' L' + f(ox + 2 * b) + ',' + f(oy + hh / 2) + ' L' + f(ox + 1.5 * b) + ',' + f(oy + hh) + ' L' + f(ox + b / 2) + ',' + f(oy + hh) + ' Z';
+    };
+    var d = hex(1) + ' M' + f(2 * a) + ',' + f(h / 2) + ' L' + f(3 * a) + ',' + f(h / 2);
+    return '<pattern id="' + id + '" width="' + f(3 * a) + '" height="' + f(h) + '" patternUnits="userSpaceOnUse">' +
+      '<path d="' + d + '" fill="none" stroke="' + line + '" stroke-width="' + sw + '"/>' +
+      '<path d="' + hex(0.78) + '" fill="none" stroke="' + line + '" stroke-width="' + f(sw * 0.6) + '"/></pattern>';
+  }
+  function patLeaf(id) {                              // 金箔の継ぎ目
+    return '<pattern id="' + id + '" width="72" height="72" patternUnits="userSpaceOnUse">' +
+      '<rect width="72" height="72" fill="none" stroke="rgba(140,92,18,.22)" stroke-width="1.2"/></pattern>' +
+      '<pattern id="' + id + 'b" width="216" height="144" patternUnits="userSpaceOnUse">' +
+      '<rect x="0" y="0" width="72" height="72" fill="rgba(255,246,205,.28)"/><rect x="144" y="72" width="72" height="72" fill="rgba(255,246,205,.22)"/>' +
+      '<rect x="72" y="72" width="72" height="72" fill="rgba(150,100,20,.08)"/></pattern>';
+  }
+  function patRect(id, style) { return '<rect width="100%" height="100%" fill="url(#' + id + ')"' + (style ? ' style="' + style + '"' : '') + '/>'; }
+
+  /* ----- 部品 ----- */
+  var PETAL = 'M0,0 C-7,-5 -9,-14 -5,-21 L0,-18 L5,-21 C9,-14 7,-5 0,0Z';
+  function sakura(x, y, s, rot, fill, edge) {
+    var g = '';
+    for (var i = 0; i < 5; i++) g += '<path d="' + PETAL + '" transform="rotate(' + (i * 72) + ')"/>';
+    return '<g ' + tr(x, y, rot, s) + ' fill="' + (fill || '#f8c9d3') + '" stroke="' + (edge || '#e49aac') + '" stroke-width="1">' + g +
+      '<circle r="3.4" fill="#d65f7b" stroke="none"/></g>';
+  }
+  function petal(x, y, s, rot) { return '<path d="' + PETAL + '" ' + tr(x, y, rot, s) + ' fill="#f8c9d3" stroke="#e49aac" stroke-width="1"/>'; }
+  var MOMIJI = (function () {
+    var lobes = [[-200, .5], [-162, .8], [-126, .96], [-90, 1], [-54, .96], [-18, .8], [20, .5]], pts = [];
+    lobes.forEach(function (l, i) {
+      pts.push(pol(22 * l[1], l[0]));
+      if (i < lobes.length - 1) pts.push(pol(10, (l[0] + lobes[i + 1][0]) / 2));
+    });
+    return 'M' + pts.join(' L') + ' L' + pol(5, 60) + ' L' + pol(5, 120) + ' Z';
+  })();
+  function momiji(x, y, s, rot, col) {
+    return '<g ' + tr(x, y, rot, s) + '><path d="M0,0 L' + pol(15, 90) + '" stroke="#8a3a1c" stroke-width="1.6"/>' +
+      '<path d="' + MOMIJI + '" fill="' + col + '" stroke="rgba(90,20,10,.35)" stroke-width=".8"/></g>';
+  }
+  function kiku(x, y, s, col, inner, mid) {
+    var g = '', g2 = '', i;
+    for (i = 0; i < 22; i++) g += '<ellipse cx="0" cy="-13" rx="3.3" ry="11" transform="rotate(' + f(i * 360 / 22) + ')"/>';
+    for (i = 0; i < 14; i++) g2 += '<ellipse cx="0" cy="-8" rx="2.6" ry="7" transform="rotate(' + f(i * 360 / 14 + 9) + ')"/>';
+    return '<g ' + tr(x, y, 0, s) + ' stroke="rgba(80,60,20,.25)" stroke-width=".6"><g fill="' + col + '">' + g + '</g><g fill="' + inner + '">' + g2 + '</g>' +
+      '<circle r="4.5" fill="' + mid + '"/></g>';
+  }
+  function leafPair(x, y, s, rot) {
+    return '<g ' + tr(x, y, rot, s) + ' fill="#5d8a4e" stroke="#3f6634" stroke-width="1">' +
+      '<path d="M0,0 C10,-14 30,-16 42,-6 C30,2 14,4 0,0Z"/><path d="M0,0 C-8,-16 -26,-22 -40,-14 C-28,-4 -12,0 0,0Z"/></g>';
+  }
+  // 扇（中心から上向きに開く）
+  function fan(x, y, R, rot, paper, band, edge) {
+    var r = R * 0.32, a1 = -152, a2 = -28, i, ribs = '', sticks = '';
+    var sector = function (ri, ro) {
+      return 'M' + pol(ri, a1) + ' L' + pol(ro, a1) + ' A' + f(ro) + ',' + f(ro) + ' 0 0 1 ' + pol(ro, a2) + ' L' + pol(ri, a2) +
+        ' A' + f(ri) + ',' + f(ri) + ' 0 0 0 ' + pol(ri, a1) + 'Z';
+    };
+    for (i = 0; i <= 12; i++) {
+      var a = a1 + (a2 - a1) * i / 12;
+      sticks += '<path d="M0,0 L' + pol(r * 1.04, a) + '"/>';
+      if (i > 0 && i < 12) ribs += '<path d="M' + pol(r, a) + ' L' + pol(R, a) + '"/>';
+    }
+    return '<g ' + tr(x, y, rot, 1) + '>' +
+      '<g stroke="#4a2c16" stroke-width="' + f(R * 0.03) + '" stroke-linecap="round">' + sticks + '</g>' +
+      '<path d="' + sector(r, R) + '" fill="' + paper + '" stroke="' + edge + '" stroke-width="2"/>' +
+      (band ? '<path d="' + sector(R * 0.78, R * 0.9) + '" fill="' + band + '" stroke="none"/>' : '') +
+      '<g stroke="rgba(60,30,0,.18)" stroke-width="1">' + ribs + '</g>' +
+      '<circle r="' + f(R * 0.04) + '" fill="#c9a44c" stroke="#5a3a12" stroke-width="1"/></g>';
+  }
+  // 飛ぶ鶴（右向き）
+  function crane(x, y, s, rot) {
+    return '<g ' + tr(x, y, rot, s) + '>' +
+      '<path d="M-6,-5 C-22,-38 -46,-70 -70,-96 C-38,-84 -8,-58 12,-7 Z" fill="url(#wbWingL)" stroke="#9a9a92" stroke-width="1"/>' +
+      '<path d="M-30,-2 L-52,-8 L-46,1 L-54,7 L-30,6 Z" fill="#222"/>' +
+      '<path d="M-28,3 L-98,9 M-28,5 L-96,14" stroke="#3a3a3a" stroke-width="2"/>' +
+      '<ellipse cx="0" cy="0" rx="34" ry="11" fill="#fdfdf8" stroke="#a8a8a0" stroke-width="1"/>' +
+      '<path d="M26,-5 C52,-14 74,-15 100,-11" fill="none" stroke="#fdfdf8" stroke-width="6" stroke-linecap="round"/>' +
+      '<path d="M62,-14 C76,-15 86,-14 97,-11" fill="none" stroke="#222" stroke-width="5.4" stroke-linecap="round"/>' +
+      '<circle cx="101" cy="-11" r="5.5" fill="#fdfdf8"/><circle cx="100" cy="-15" r="3.2" fill="#d22b2b"/>' +
+      '<path d="M105,-11 L124,-7" stroke="#a89060" stroke-width="2.6" stroke-linecap="round"/>' +
+      '<path d="M4,-4 C20,-46 44,-82 72,-104 C58,-64 42,-30 24,2 Z" fill="url(#wbWingR)" stroke="#9a9a92" stroke-width="1"/></g>';
+  }
+  function kasumi(bars, fill, stroke, op) {   // すやり霞：[x%, y%, 幅%, 高さpx]。上に短い霞を重ねて雲形にする
+    return '<g fill="' + fill + '" stroke="' + stroke + '" stroke-width="1.5" opacity="' + (op || 1) + '">' + bars.map(function (b, i) {
+      var h = b[3] || 34, h2 = f(h * 0.72), sx = (i % 2 ? 34 : 12);
+      return '<svg x="' + b[0] + '%" y="' + b[1] + '%" width="' + b[2] + '%" height="' + f(h * 1.6) + '" overflow="visible">' +
+        '<rect x="' + sx + '%" y="0" width="52%" height="' + h2 + '" rx="' + f(h2 / 2) + '"/>' +
+        '<rect x="0" y="' + f(h * 0.6) + '" width="100%" height="' + h + '" rx="' + f(h / 2) + '"/></svg>';
+    }).join('') + '</g>';
+  }
+  function fuji(style) {
+    return place(style, '0 0 1000 400', 'xMidYMax slice',
+      '<path d="M40,400 C240,260 350,150 430,96 Q458,80 480,92 Q500,78 520,92 Q542,80 570,96 C650,150 760,260 960,400 Z" fill="url(#wbFuji)"/>' +
+      '<path d="M430,96 Q458,80 480,92 Q500,78 520,92 Q542,80 570,96 C596,113 618,128 640,145 L606,160 L584,142 L558,172 L532,146 L500,178 L470,146 L444,172 L418,142 L394,160 L360,145 C382,128 404,113 430,96Z" fill="#fbfbf7"/>');
+  }
+  function sun(style, col) {
+    return place(style, '-100 -100 200 200', 'xMidYMid meet', '<circle r="70" fill="' + (col || 'url(#wbSun)') + '"/>');
+  }
+  function pine(style, par, flip) {
+    var clusters = [[250, 150, 1.25], [140, 215, 1], [345, 225, 1.05], [210, 300, .9], [90, 330, .8], [330, 330, .75]], g = '';
+    clusters.forEach(function (c) {
+      var x = c[0], y = c[1], s = c[2], ln = '';
+      for (var i = -5; i <= 5; i++) ln += '<path d="M' + f(x + i * 9 * s) + ',' + f(y - 2) + ' l' + f(-4 * s) + ',' + f(-10 * s) + ' M' + f(x + i * 9 * s) + ',' + f(y - 2) + ' l' + f(4 * s) + ',' + f(-10 * s) + '"/>';
+      g += '<ellipse cx="' + f(x - 44 * s) + '" cy="' + f(y + 4 * s) + '" rx="' + f(40 * s) + '" ry="' + f(20 * s) + '" fill="#2d5634"/>' +
+        '<ellipse cx="' + f(x + 44 * s) + '" cy="' + f(y + 4 * s) + '" rx="' + f(40 * s) + '" ry="' + f(20 * s) + '" fill="#2d5634"/>' +
+        '<ellipse cx="' + x + '" cy="' + y + '" rx="' + f(78 * s) + '" ry="' + f(26 * s) + '" fill="#2d5634"/>' +
+        '<ellipse cx="' + x + '" cy="' + f(y - 6 * s) + '" rx="' + f(66 * s) + '" ry="' + f(15 * s) + '" fill="#3e6f43"/>' +
+        '<g stroke="#8db07a" stroke-width="1.4" opacity=".7">' + ln + '</g>';
+    });
+    var trunk = '<path d="M150,500 C170,430 150,390 190,340 C230,290 200,240 250,170 M190,340 C240,320 300,300 345,240 M175,400 C140,380 110,360 90,335 M215,300 C190,290 160,250 140,220" ' +
+      'fill="none" stroke="#5a3a24" stroke-width="18" stroke-linecap="round"/>' +
+      '<path d="M150,500 C170,430 150,390 190,340 C230,290 200,240 250,170" fill="none" stroke="#7a5236" stroke-width="6" stroke-linecap="round" opacity=".6"/>';
+    return place(style + (flip ? 'transform:scaleX(-1);' : ''), '0 0 500 500', par, trunk + g);
+  }
+  function sakuraBranch(style, par, rot) {
+    var g = '<path d="M-10,30 C60,46 120,40 180,92 S262,172 310,166" fill="none" stroke="#5e4033" stroke-width="7" stroke-linecap="round"/>' +
+      '<path d="M92,46 C112,20 134,10 164,8 M182,94 C214,80 236,58 250,40" fill="none" stroke="#5e4033" stroke-width="3.5" stroke-linecap="round"/>';
+    [[60, 44, 1.25, 10], [122, 50, 1.05, 40], [152, 18, .95, 5], [186, 98, 1.35, 22], [232, 132, 1.05, 60], [266, 162, 1.15, 15],
+      [98, 78, .8, 33], [36, 64, .72, 50], [206, 58, .85, 70], [248, 40, .9, 12], [300, 150, .75, 44]].forEach(function (k) {
+      g += sakura(k[0], k[1], k[2], k[3]);
+    });
+    [[140, 30], [214, 110], [76, 30], [282, 176]].forEach(function (b) { g += '<circle cx="' + b[0] + '" cy="' + b[1] + '" r="4.5" fill="#ec9fb2" stroke="#c96b84"/>'; });
+    return place(style + (rot ? 'transform:rotate(' + rot + 'deg);' : ''), '0 0 320 260', par, g);
+  }
+  function kinpaku(id) {   // 金地（金箔＋屏風の折れ目）
+    var folds = '';
+    for (var i = 0; i < 6; i++) {
+      folds += '<rect x="' + f(i * 100 / 6) + '%" y="0" width="' + f(100 / 6) + '%" height="100%" fill="' + (i % 2 ? 'rgba(110,70,0,.07)' : 'rgba(255,250,225,.08)') + '"/>';
+      if (i) folds += '<rect x="' + f(i * 100 / 6) + '%" y="0" width="1.5" height="100%" fill="rgba(110,70,0,.18)"/>';
+    }
+    return cover('<defs>' + patLeaf(id) + '</defs>' + patRect(id + 'b') + patRect(id) + folds);
+  }
+  function scatter(seed, n, fn) {
+    var r = rng(seed), s = '';
+    for (var i = 0; i < n; i++) s += at(r() * 100, r() * 100, fn(r));
+    return s;
+  }
+  function falling(seed, n) {    // 舞い散る花びら（動きを減らす設定では止まって見える）
+    var r = rng(seed), s = '';
+    for (var i = 0; i < n; i++) {
+      s += '<i class="petal" style="left:' + f(r() * 100) + '%;top:' + f(r() * 100) + '%;--s:' + f(0.7 + r() * 0.8) + ';--dx:' + f(-60 + r() * 120) + 'px;' +
+        'animation-duration:' + f(9 + r() * 9) + 's;animation-delay:' + f(-r() * 18) + 's"><svg ' + NS + ' viewBox="-12 -24 24 26"><path d="' + PETAL + '" fill="#f8c9d3" stroke="#e49aac"/></svg></i>';
+    }
+    return s;
+  }
+  function kira(seed, n) {       // 金のきらめき
+    var r = rng(seed), s = '';
+    for (var i = 0; i < n; i++) {
+      s += '<i class="kira" style="left:' + f(r() * 100) + '%;top:' + f(r() * 100) + '%;--s:' + f(0.6 + r()) + ';animation-delay:' + f(-r() * 4) + 's;animation-duration:' + f(2.5 + r() * 2.5) + 's"></i>';
+    }
+    return s;
+  }
+  function goldDust(seed, n, col) {
+    return cover(scatter(seed, n, function (r) {
+      var w = f(2 + r() * 5);
+      return '<rect width="' + w + '" height="' + w + '" transform="rotate(' + f(r() * 90) + ')" fill="' + col + '" opacity="' + f(.35 + r() * .55) + '"/>';
+    }));
+  }
+  var FADE_UP = function (a, b) { var m = 'linear-gradient(to top,#000 ' + a + '%,transparent ' + b + '%)'; return '-webkit-mask-image:' + m + ';mask-image:' + m + ';'; };
+  var GOLD_BG = 'linear-gradient(160deg,#c89b38 0%,#efd486 28%,#d4a947 50%,#f4e09c 72%,#c3942e 100%)';
+  var CORNER = 'width:min(46vmin,340px);height:min(37vmin,276px);';
+
+  // 共通の色の定義（グラデーション）
+  var DEFS = '<svg ' + NS + ' width="0" height="0" style="position:absolute"><defs>' +
+    '<linearGradient id="wbGoldBar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6e3a1"/><stop offset=".5" stop-color="#d9b14f"/><stop offset="1" stop-color="#b8892c"/></linearGradient>' +
+    '<radialGradient id="wbSun" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#e2493a"/><stop offset="1" stop-color="#b5251c"/></radialGradient>' +
+    '<radialGradient id="wbMoon" cx=".42" cy=".38" r=".65"><stop offset="0" stop-color="#fff8dc"/><stop offset="1" stop-color="#e9d79a"/></radialGradient>' +
+    '<radialGradient id="wbGlow"><stop offset=".45" stop-color="rgba(255,240,190,.35)"/><stop offset="1" stop-color="rgba(255,240,190,0)"/></radialGradient>' +
+    '<linearGradient id="wbFuji" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3e5f93"/><stop offset="1" stop-color="#22385f"/></linearGradient>' +
+    '<linearGradient id="wbWingL" x1="1" y1="1" x2="0" y2="0"><stop offset=".62" stop-color="#fdfdf8"/><stop offset=".7" stop-color="#2a2a2a"/></linearGradient>' +
+    '<linearGradient id="wbWingR" x1="0" y1="1" x2="1" y2="0"><stop offset=".62" stop-color="#fdfdf8"/><stop offset=".7" stop-color="#2a2a2a"/></linearGradient>' +
+    '<linearGradient id="wbFanGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f7e4a6"/><stop offset=".5" stop-color="#e0bc5c"/><stop offset="1" stop-color="#f3dc92"/></linearGradient>' +
+    '<linearGradient id="wbFanRed" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d9483a"/><stop offset="1" stop-color="#a42a22"/></linearGradient>' +
+    '<linearGradient id="wbFanBlue" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3f679e"/><stop offset="1" stop-color="#22406c"/></linearGradient>' +
+    '<linearGradient id="wbFanPurple" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8a65ad"/><stop offset="1" stop-color="#5a3d7c"/></linearGradient>' +
+    '</defs></svg>';
+
+  function goldScreenBase(id) { return { bg: GOLD_BG, html: kinpaku(id) }; }
+
+  var SCENES = [
+    null,
+    // 1 やさしい・1勝：青海波
+    function () {
+      return { bg: '#f3ecdc', html: cover('<defs>' + patSeigaiha('wp1', '#f3ecdc', '#a9c2d6', 1.6, 1.3) + '</defs>' + patRect('wp1'), FADE_UP(10, 85)) };
+    },
+    // 2 やさしい・3勝：青海波と霞
+    function () {
+      return { bg: '#eef1ef', html:
+        cover('<defs>' + patSeigaiha('wp2', '#eef1ef', '#95b6d0', 1.45, 1.25) + '</defs>' + patRect('wp2'), 'opacity:.9;' + FADE_UP(40, 115)) +
+        cover(kasumi([[-6, 10, 46], [32, 15, 52], [58, 58, 50], [-6, 66, 42], [70, 86, 40]], '#ffffff', '#cfdde6', .9)) };
+    },
+    // 3 やさしい・10勝：桜と青海波
+    function () {
+      return { bg: '#f8eeea', html:
+        cover('<defs>' + patSeigaiha('wp3', '#f8eeea', '#e9bcc6', 1.5, 1.2) + '</defs>' + patRect('wp3'), FADE_UP(0, 80)) +
+        cover(scatter(31, 14, function (r) { return petal(0, 0, 0.6 + r() * 0.5, r() * 360); })) +
+        sakuraBranch('left:-12px;top:-8px;' + CORNER, 'xMinYMin meet') +
+        sakuraBranch('right:-12px;bottom:-8px;' + CORNER, 'xMinYMin meet', 180) };
+    },
+    // 4 ふつう・1勝：竜田川（流水に紅葉）
+    function () {
+      var w = '', i;
+      for (i = 0; i < 12; i++) {
+        var y = 40 + i * 85, a = (i % 2 ? 36 : -36);
+        w += '<path d="M-60,' + y + ' C160,' + (y - a) + ' 260,' + (y + a) + ' 480,' + y + ' S800,' + (y - a) + ' 1060,' + y + '" />';
+      }
+      return { bg: 'linear-gradient(180deg,#e4eef2,#cadde7)', html:
+        place('left:0;top:0;width:100%;height:100%;', '0 0 1000 1000', 'none',
+          '<g fill="none" stroke="#ffffff" stroke-width="5" vector-effect="non-scaling-stroke" opacity=".9">' + w + '</g>' +
+          '<g fill="none" stroke="#a9c7d9" stroke-width="2" vector-effect="non-scaling-stroke" transform="translate(0,24)">' + w + '</g>') +
+        cover(scatter(41, 18, function (r) {
+          var cols = ['#d8432c', '#e7772b', '#c22f2a', '#e9a23b'];
+          return momiji(0, 0, 1.2 + r() * 1.1, r() * 360, cols[Math.floor(r() * 4)]);
+        })) };
+    },
+    // 5 ふつう・3勝：七宝に菊
+    function () {
+      var flowers = function () {
+        return leafPair(70, 210, 1.6, -20) + leafPair(190, 245, 1.4, 25) + leafPair(140, 150, 1.3, 160) +
+          kiku(80, 180, 2.1, '#fbf7ec', '#f1e9d2', '#e2ad2a') + kiku(175, 220, 1.7, '#f3c846', '#f7dc7c', '#c9811a') +
+          kiku(150, 120, 1.4, '#cf6f8f', '#e39ab2', '#f0c040') + kiku(240, 170, 1.15, '#fbf7ec', '#f1e9d2', '#e2ad2a') +
+          kiku(40, 100, 1.0, '#f3c846', '#f7dc7c', '#c9811a');
+      };
+      return { bg: '#f2ebd5', html:
+        cover('<defs>' + patShippo('wp5', '#a6bd94', 46, 1.4) + '</defs>' + patRect('wp5'), 'opacity:.75;') +
+        place('left:-20px;bottom:-30px;width:min(52vmin,380px);height:min(52vmin,380px);', '0 0 300 300', 'xMinYMax meet', flowers()) +
+        place('right:-20px;top:-30px;width:min(44vmin,320px);height:min(44vmin,320px);transform:rotate(180deg);', '0 0 300 300', 'xMinYMax meet', flowers()) };
+    },
+    // 6 ふつう・10勝：月夜の秋草
+    function () {
+      var r = rng(61), s = '', i;
+      for (i = 0; i < 26; i++) {
+        var x = r() * 1000, h = 150 + r() * 200, dx = -60 + r() * 120, tx = x + dx, ty = 400 - h;
+        s += '<path d="M' + f(x) + ',400 Q' + f(x + dx * 0.2) + ',' + f(400 - h * 0.6) + ' ' + f(tx) + ',' + f(ty) + '" stroke="#0c1226" stroke-width="3" fill="none"/>';
+        for (var k = 0; k < 6; k++) {
+          var ang = (dx > 0 ? 20 : 160) + (k - 2.5) * 12;
+          s += '<path d="M' + f(tx) + ',' + f(ty + k * 5) + ' q' + pol(28, ang - 40) + ' ' + pol(54, ang) + '" stroke="#d8cba0" stroke-width="1.6" fill="none" opacity=".75"/>';
+        }
+      }
+      for (i = 0; i < 40; i++) {
+        var gx = r() * 1000, gh = 60 + r() * 140, gd = -80 + r() * 160;
+        s += '<path d="M' + f(gx) + ',400 Q' + f(gx + gd * 0.3) + ',' + f(400 - gh * 0.7) + ' ' + f(gx + gd) + ',' + f(400 - gh) + '" stroke="#0a0f20" stroke-width="2.4" fill="none"/>';
+      }
+      return { bg: 'linear-gradient(180deg,#121a35 0%,#222e57 62%,#34406a 100%)', html:
+        cover(scatter(62, 70, function (r2) { return '<circle r="' + f(.6 + r2() * 1.1) + '" fill="#f6edd0" opacity="' + f(.3 + r2() * .6) + '"/>'; })) +
+        place('right:5vw;top:5vh;width:min(40vmin,280px);height:min(40vmin,280px);', '-120 -120 240 240', 'xMidYMid meet',
+          '<circle r="118" fill="url(#wbGlow)"/><circle r="66" fill="url(#wbMoon)"/>') +
+        cover(kasumi([[52, 20, 40, 18], [64, 25, 34, 14]], 'rgba(160,175,215,.35)', 'rgba(200,210,235,.3)')) +
+        place('left:0;bottom:0;width:100%;height:44vh;', '0 0 1000 400', 'xMidYMax slice', s) };
+    },
+    // 7 つよい・1勝：紺地に金の亀甲
+    function () {
+      return { bg: 'linear-gradient(180deg,#1b2a4d,#121c38)', html:
+        cover('<defs>' + patKikko('wp7', '#c9a64c', 20, 1.3) + '</defs>' + patRect('wp7'), 'opacity:.45;') +
+        goldDust(71, 90, '#e8c96e') +
+        cover(kasumi([[-8, 6, 50, 30], [36, 11, 58, 26], [-8, 84, 46, 30], [48, 90, 60, 26]], 'url(#wbGoldBar)', '#f4dd96')) };
+    },
+    // 8 つよい・3勝：朱塗りに金の青海波と扇
+    function () {
+      return { bg: 'linear-gradient(180deg,#b33b2f,#8f2721)', html:
+        cover('<defs>' + patSeigaiha('wp8', '#972b24', '#e0be62', 1.7, 1.4) + '</defs>' + patRect('wp8'), FADE_UP(20, 62)) +
+        goldDust(81, 70, '#f0d27a') +
+        cover(kasumi([[-8, 7, 48, 30], [40, 12, 56, 26]], 'url(#wbGoldBar)', '#f6e1a0')) +
+        place('right:0;top:16vh;width:min(48vmin,350px);height:min(36vmin,262px);', '0 0 400 300', 'xMaxYMin meet',
+          fan(235, 255, 160, 12, 'url(#wbFanGold)', '#2f6b4a', '#8a6420') + fan(130, 280, 120, -18, 'url(#wbFanGold)', '#2c4a7a', '#8a6420')) +
+        place('left:-30px;bottom:6vh;width:min(42vmin,300px);height:min(32vmin,228px);', '0 0 400 300', 'xMinYMax meet',
+          fan(190, 270, 170, -10, 'url(#wbFanGold)', '#2c4a7a', '#8a6420')) };
+    },
+    // 9 つよい・10勝：金屏風に松
+    function () {
+      var b = goldScreenBase('wp9');
+      b.html += cover(kasumi([[-8, 8, 44, 30], [30, 13, 50, 26], [55, 60, 52, 30], [-8, 70, 36, 26]], 'rgba(255,248,226,.78)', '#c9a144')) +
+        pine('left:-3vw;bottom:-2vh;width:min(72vmin,560px);height:min(72vmin,560px);', 'xMinYMax meet') +
+        pine('right:-2vw;bottom:-2vh;width:min(40vmin,300px);height:min(40vmin,300px);', 'xMinYMax meet', true);
+      return b;
+    },
+    // 10 達人・1勝：金屏風に富士と日輪
+    function () {
+      var b = goldScreenBase('wp10');
+      b.html += sun('right:7vw;top:7vh;width:min(26vmin,190px);height:min(26vmin,190px);') +
+        fuji('left:0;bottom:0;width:100%;height:50vh;') +
+        cover(kasumi([[-8, 10, 46, 30], [34, 15, 46, 26], [-8, 74, 54, 32], [44, 80, 64, 30], [10, 90, 50, 26]], 'rgba(255,248,226,.85)', '#c9a144'));
+      return b;
+    },
+    // 11 達人・3勝：鶴舞う金屏風（花びらが舞う）
+    function () {
+      var b = goldScreenBase('wp11');
+      b.html += sun('right:7vw;top:7vh;width:min(24vmin,170px);height:min(24vmin,170px);') +
+        fuji('left:0;bottom:0;width:100%;height:46vh;') +
+        cover(kasumi([[-8, 9, 44, 30], [-8, 76, 54, 32], [44, 82, 64, 30], [10, 91, 50, 26]], 'rgba(255,248,226,.85)', '#c9a144')) +
+        place('left:2vw;top:12vh;width:min(70vmin,520px);height:min(46vmin,340px);', '0 0 520 340', 'xMinYMin meet',
+          crane(150, 150, 1.05, -8) + crane(330, 110, .8, -14) + crane(420, 250, .6, -4)) +
+        sakuraBranch('right:-12px;top:30vh;width:min(38vmin,280px);height:min(30vmin,228px);', 'xMaxYMin meet', 180) +
+        falling(111, 18);
+      return b;
+    },
+    // 12 達人・10勝：扇と鶴と桜吹雪の金屏風（いちばん豪華）
+    function () {
+      var b = goldScreenBase('wp12');
+      var fanDefs = '<defs>' + patSeigaiha('wp12s', '#2a4a7a', '#e6c66a', .9, 1.2) + patShippo('wp12h', '#f2d47a', 22, 1.2) + '</defs>';
+      b.html += kira(121, 26) +
+        cover(kasumi([[-8, 6, 50, 30], [38, 11, 54, 26]], 'rgba(106,72,140,.62)', '#e9cd7c') +
+              kasumi([[54, 40, 56, 28], [-8, 46, 40, 24]], 'rgba(178,58,46,.55)', '#e9cd7c')) +
+        fuji('left:0;bottom:0;width:100%;height:42vh;') +
+        cover(kasumi([[-8, 78, 56, 32], [42, 84, 66, 30], [6, 92, 52, 26]], 'rgba(255,248,226,.88)', '#c9a144')) +
+        place('left:2vw;top:16vh;width:min(60vmin,440px);height:min(40vmin,290px);', '0 0 520 340', 'xMinYMin meet',
+          crane(170, 170, 1.0, -10) + crane(360, 120, .75, -16)) +
+        place('right:0;top:3vh;width:min(54vmin,400px);height:min(40vmin,300px);', '0 0 400 300', 'xMaxYMin meet',
+          fanDefs + fan(230, 262, 165, 12, 'url(#wp12s)', '#c9a44c', '#8a6420') + fan(140, 285, 130, -16, 'url(#wbFanRed)', '#e6c66a', '#7a1f18') +
+          '<g>' + fan(300, 296, 90, 28, 'url(#wbFanPurple)', '#e6c66a', '#3d2656') + '</g>') +
+        place('left:-36px;bottom:3vh;width:min(50vmin,370px);height:min(38vmin,280px);', '0 0 400 300', 'xMinYMax meet',
+          fanDefs.replace(/wp12s/g, 'wp12s2').replace(/wp12h/g, 'wp12h2') +
+          fan(180, 280, 175, -12, 'url(#wbFanBlue)', '#e6c66a', '#1d3558') + fan(300, 290, 120, 20, 'url(#wbFanRed)', 'url(#wp12h2)', '#7a1f18')) +
+        sakuraBranch('right:-12px;top:44vh;width:min(36vmin,270px);height:min(29vmin,220px);', 'xMaxYMin meet', 180) +
+        falling(122, 34) +
+        '<div class="frame"></div>';
+      return b;
+    }
+  ];
+  var NAMES = ['', '青海波', '青海波と霞', '桜と青海波', '竜田川', '七宝に菊', '月夜の秋草',
+    '紺地に金の亀甲', '朱塗りに金の扇', '金屏風に松', '金屏風に富士', '鶴舞う金屏風', '扇と桜吹雪の金屏風'];
+
+  return {
+    count: 12,
+    name: function (t) { return NAMES[t] || ''; },
+    // el: 背景を入れる要素。t: 0〜12（0 は背景なし）
+    render: function (el, t) {
+      if (!SCENES[t]) { el.innerHTML = ''; el.style.background = ''; return; }
+      var s = SCENES[t]();
+      el.style.background = s.bg;
+      el.innerHTML = DEFS + s.html;
+    }
+  };
+})();
+</script>
+<script>
 (function () {
   'use strict';
 
@@ -365,6 +775,15 @@ input[type="number"] { width: 5em; }
     r[key] = (r[key] || 0) + 1;
     r.last = Date.now();
     store.set(REC_KEY, records);
+  }
+  // 強さごとの勝った回数（開始画面の背景に使う）
+  var WINS_KEY = 'hyakunin.taisen.wins.v1';
+  var WIN_MIN_CARDS = 20;   // 場の札がこの枚数以上の対戦だけ、勝った回数に数える
+  var wins = Object.assign({ easy: 0, normal: 0, hard: 0, master: 0 }, store.get(WINS_KEY, {}) || {});
+  function addWin(lv) {
+    if (!(lv in wins)) return;
+    wins[lv] = (wins[lv] || 0) + 1;
+    store.set(WINS_KEY, wins);
   }
   function weakScore(no) {
     var r = records[no];
@@ -590,10 +1009,35 @@ input[type="number"] { width: 5em; }
   }
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
+  /* ---------- 開始画面の背景 ---------- */
+  // 強さごとに 1勝・3勝・10勝 で1段ずつ豪華になる（全12段）。豪華さは やさしい < ふつう < つよい < 達人 の順で、
+  // 達成した中でいちばん豪華な背景を出す。
+  var BG_ORDER = ['easy', 'normal', 'hard', 'master'];
+  var BG_STEPS = [1, 3, 10];
+  var bgShown = -1;
+  function bgTier() {
+    var t = 0;
+    BG_ORDER.forEach(function (lv, i) {
+      BG_STEPS.forEach(function (need, j) { if ((wins[lv] || 0) >= need) t = Math.max(t, i * 3 + j + 1); });
+    });
+    // 手元での確認用：?bg=1〜12 で表示だけ切り替える（公開ページでは効かない）
+    var m = /[?&]bg=(\d+)/.exec(location.search);
+    if (m && (location.protocol === 'file:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname))) t = Math.min(12, +m[1]);
+    return t;
+  }
+  function renderBg() {
+    var t = window.WAFU_BG ? bgTier() : 0;
+    if (t !== bgShown) { window.WAFU_BG && WAFU_BG.render($('#deco'), t); bgShown = t; }
+    document.body.classList.toggle('has-deco', t > 0);
+    return t;
+  }
+
   /* ---------- 画面切り替え ---------- */
   var SCREENS = ['start', 'game', 'result', 'weak'];
   function show(id) {
     SCREENS.forEach(function (s) { document.getElementById(s).hidden = s !== id; });
+    var t = id === 'start' ? renderBg() : 0;
+    $('#deco').hidden = !(id === 'start' && t > 0);
     window.scrollTo(0, 0);
     if (id === 'game') layoutField();
   }
@@ -664,6 +1108,9 @@ input[type="number"] { width: 5em; }
         '　／　暗記時間: ' + fmtMemo(memoSeconds(n)) + '（途中で切り上げられます）'
       : '範囲に歌がありません。';
     $('#startBtn').disabled = total === 0;
+    var nt = $('#winNotice');
+    nt.hidden = !total || n >= WIN_MIN_CARDS;
+    nt.textContent = '※ 場の札が' + WIN_MIN_CARDS + '枚未満（今は' + n + '枚）の対戦は、勝っても背景が豪華になる「勝ち」の回数に数えません。';
   }
   function initStart() {
     buildSeg($('#levelSeg'), 'level', LEVELS, 'level');
@@ -725,9 +1172,11 @@ input[type="number"] { width: 5em; }
     game.token++;
     clearTimers();
     game.level = LEVELS[settings.level];
+    game.levelKey = settings.level;
     game.field = {};
     fieldNos.forEach(function (no) { game.field[no] = true; });
     game.fieldLeft = n;
+    game.cards = n;
     game.queue = shuffle(fieldNos.concat(kara));
     game.totalReads = game.queue.length;
     game.readCount = 0;
@@ -1142,10 +1591,14 @@ input[type="number"] { width: 5em; }
     game.phase = 'done';
     var y = game.you.length, c = game.cpu.length;
     $('#resTitle').textContent = y > c ? '勝ち！' : y < c ? '負け…' : '引き分け';
+    var counted = y > c && game.cards >= WIN_MIN_CARDS;
+    if (counted) addWin(game.levelKey);
     $('#resYou').textContent = y;
     $('#resCpu').textContent = c;
     $('#resOte').textContent = game.ote;
-    $('#resNote').textContent = 'コンピューターの強さ: ' + game.level.label + '　／　読まれた歌: ' + game.readCount + '首';
+    $('#resNote').textContent = 'コンピューターの強さ: ' + game.level.label + '　／　読まれた歌: ' + game.readCount + '首' +
+      (y > c ? (counted ? '　／　「' + game.level.label + '」に勝った回数: ' + wins[game.levelKey] + '回'
+                        : '　／　場の札が' + WIN_MIN_CARDS + '枚未満なので、勝った回数には数えません') : '');
     var list = [];
     game.cpu.forEach(function (no) { if (list.indexOf(no) < 0) list.push(no); });
     game.otePoems.forEach(function (no) { if (list.indexOf(no) < 0) list.push(no); });
@@ -1196,6 +1649,7 @@ input[type="number"] { width: 5em; }
     return;
   }
   initStart();
+  show('start');
 })();
 </script>
 </body>
