@@ -121,6 +121,12 @@ input[type="number"] { width: 5em; }
 .read-text .cursor { display: inline-block; width: .5em; border-bottom: 2px solid var(--accent); animation: blink 1s steps(2) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
 .status { font-size: .95rem; font-weight: 600; min-height: 1.6em; }
+/* 暗記時間 */
+.read-text.memo { min-height: 0; font-family: var(--sans); font-variant-numeric: tabular-nums; font-size: clamp(2rem, 8vw, 2.6rem); letter-spacing: .04em; line-height: 1.2; }
+.read-text.memo.soburi { color: var(--accent); }
+.memo-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 4px; }
+.memo-note { font-size: .85rem; color: var(--muted); line-height: 1.4; }
+.memo-row .btn { flex: none; white-space: nowrap; }
 .status.bad { color: var(--bad); }
 .status.good { color: var(--good); }
 .answer { display: flex; flex-direction: column; height: 100%; }
@@ -272,6 +278,10 @@ input[type="number"] { width: 5em; }
       <div class="label"><span id="readLabel">上の句</span><span id="progress"></span></div>
       <div class="read-text" id="readText"></div>
       <div class="status" id="status"></div>
+      <div class="memo-row" id="memoRow" hidden>
+        <span class="memo-note" id="memoNote"></span>
+        <button class="btn primary small" id="memoStartBtn" type="button">覚えた！試合開始 ▶</button>
+      </div>
     </div>
     <div id="answerView" class="answer" hidden>
       <div class="ans-head"><span class="badge" id="ansBadge"></span><span id="ansHead"></span></div>
@@ -650,7 +660,8 @@ input[type="number"] { width: 5em; }
     var total = rangeNos().length, n = fieldCount(total);
     var kara = settings.kara ? Math.min(total - n, n) : 0;
     $('#summary').textContent = total
-      ? '場に並ぶ札: ' + n + '枚　／　読まれる歌: ' + (n + kara) + '首' + (kara ? '（うち空札 ' + kara + '首）' : '')
+      ? '場に並ぶ札: ' + n + '枚　／　読まれる歌: ' + (n + kara) + '首' + (kara ? '（うち空札 ' + kara + '首）' : '') +
+        '　／　暗記時間: ' + fmtMemo(memoSeconds(n)) + '（途中で切り上げられます）'
       : '範囲に歌がありません。';
     $('#startBtn').disabled = total === 0;
   }
@@ -735,11 +746,72 @@ input[type="number"] { width: 5em; }
     $('#readView').hidden = false;
     $('#answerView').hidden = true;
     $('#readText').textContent = '';
-    setStatus('まもなく読み上げます…', '');
     $('#progress').textContent = '';
     show('game');
+    startMemorize(n);
+  }
+
+  /* ---------- 暗記時間 ---------- */
+  // 競技かるたは場の50枚を15分で覚える（1枚あたり18秒）。枚数が少ないときはそれに比例して短くし、15分を上限にする。
+  // 競技では暗記時間の残り2分から素振り（札を払う練習）ができる。
+  var MEMO_SEC_PER_CARD = 18, MEMO_MAX_SEC = 15 * 60, SOBURI_SEC = 2 * 60;
+  function memoSeconds(n) { return Math.min(MEMO_MAX_SEC, n * MEMO_SEC_PER_CARD); }
+  function fmtMemo(sec) {
+    sec = Math.max(0, Math.ceil(sec));
+    var m = Math.floor(sec / 60), s = sec % 60;
+    return m ? m + '分' + (s ? s + '秒' : '') : s + '秒';
+  }
+  function fmtClock(sec) {
+    sec = Math.max(0, Math.ceil(sec));
+    return Math.floor(sec / 60) + ':' + ('0' + sec % 60).slice(-2);
+  }
+  function startMemorize(n) {
+    var total = memoSeconds(n);
+    game.phase = 'memorize';   // この間は札を触っても判定しない
+    game.memoEnd = Date.now() + total * 1000;
+    game.memoTotal = total;
+    $('#readLabel').textContent = '暗記時間';
+    $('#readText').classList.remove('prelude', 'soburi');
+    $('#readText').classList.add('memo');
+    $('#status').hidden = true;
+    $('#memoRow').hidden = false;
+    var fill = $('#countFill');
+    fill.style.transition = 'none';
+    tickMemorize();
+  }
+  function tickMemorize() {
+    if (game.phase !== 'memorize') return;
+    var left = (game.memoEnd - Date.now()) / 1000;
+    if (left <= 0) { beginMatch(); return; }
+    var soburi = left <= SOBURI_SEC && game.memoTotal > SOBURI_SEC;
+    $('#readText').textContent = '残り ' + fmtClock(left);
+    $('#readText').classList.toggle('soburi', soburi);
+    $('#memoNote').textContent = soburi
+      ? '残り2分：競技ではここから素振り（札を払う練習）ができます'
+      : '札の位置と下の句を覚えましょう（' + fmtMemo(game.memoTotal) + '）';
+    $('#countFill').style.width = (100 * (1 - left / game.memoTotal)) + '%';
+    later(tickMemorize, 250);
+  }
+  // 暗記時間を終えて試合を始める（ボタンで早めに切り上げたときも、時間切れのときも）
+  function beginMatch(fromButton) {
+    if (game.phase !== 'memorize') return;
+    clearTimers();
+    // iPhone等では、ボタン操作の中で音を一度鳴らしておくと、その後の読み上げが確実に鳴る
+    if (fromButton && settings.voice) {
+      if (canSpeak) { try { speechSynthesis.speak(new SpeechSynthesisUtterance('')); } catch (e) { /* 無視 */ } }
+      if (useRec()) unlockRec();
+    }
+    game.phase = 'idle';
+    $('#readText').classList.remove('memo', 'soburi');
+    $('#readText').textContent = '';
+    $('#memoRow').hidden = true;
+    $('#status').hidden = false;
+    $('#readLabel').textContent = '上の句';
+    resetCountdown();
+    setStatus('試合開始。まもなく読み上げます…', '');
     later(nextPoem, 1300);
   }
+  $('#memoStartBtn').addEventListener('click', function () { beginMatch(true); });
 
   function updateScore() {
     $('#scYou').textContent = game.you.length;
