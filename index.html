@@ -339,7 +339,7 @@ input[type="number"] { width: 5em; }
 </main>
 
 <script src="data.js?v=2"></script>
-<script src="voice/timings.js?v=2"></script>
+<script src="voice/timings.js?v=3"></script>
 <script>
 (function () {
   'use strict';
@@ -510,7 +510,7 @@ input[type="number"] { width: 5em; }
         a.onended = function () { fin(true); };
         a.onerror = function () { fin(false); };
         var fb = setTimeout(function () { fin(false); }, (REC[key].d / (REC_RATE[settings.speed] || 1) + 4) * 1000);
-        a.src = 'voice/' + key + '.mp3';
+        a.src = 'voice/' + key + '.mp3?v=3';
         a.playbackRate = REC_RATE[settings.speed] || 1;
         var pr = a.play();
         if (pr && pr.catch) pr.catch(function () { fin(false); });
