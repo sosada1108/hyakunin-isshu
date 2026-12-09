@@ -810,11 +810,14 @@ window.WAFU_BG = (function () {
 
   /* ---------- 定数 ---------- */
   // know: 歌を覚えている確率 / min,max: 決まり字が読まれてから取るまで(ms) / umin,umax: 覚えていない歌で上の句が読み終わってから取るまで(ms)
+  // 2026-12-09 全体を一段ずつ弱くした（達人＝旧つよい、つよい＝旧ふつう、ふつう＝旧やさしい）。
+  // やさしいは歌を覚えていない扱い（know: 0）で、上の句を読み切ってから取る。
+  // 上の句の最後の文字が出た時点から数えるので、umin は最後の1文字を読み終える分も含めて少し長めにしている。
   var LEVELS = {
-    easy:   { label: 'やさしい', know: 0.5,  min: 1800, max: 3200, umin: 3000, umax: 6000 },
-    normal: { label: 'ふつう',   know: 0.75, min: 1000, max: 2000, umin: 2000, umax: 4000 },
-    hard:   { label: 'つよい',   know: 0.92, min: 500,  max: 1100, umin: 1200, umax: 2500 },
-    master: { label: '達人',     know: 1,    min: 250,  max: 600,  umin: 800,  umax: 1500 }
+    easy:   { label: 'やさしい', know: 0,    min: 0,    max: 0,    umin: 800,  umax: 1800 },
+    normal: { label: 'ふつう',   know: 0.5,  min: 1800, max: 3200, umin: 3000, umax: 6000 },
+    hard:   { label: 'つよい',   know: 0.75, min: 1000, max: 2000, umin: 2000, umax: 4000 },
+    master: { label: '達人',     know: 0.92, min: 500,  max: 1100, umin: 1200, umax: 2500 }
   };
   // ms/rate: シンプル読みの1文字の表示間隔と音声の速さ
   // hMs/hRate: 本格読み用。録音の解析（1拍 約0.3秒、上の句 約5.6秒）に合わせて「ふつう」を決めた。
